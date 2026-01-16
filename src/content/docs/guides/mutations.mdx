@@ -1,0 +1,107 @@
+---
+title: 變更 (Mutations)
+description: 使用樂觀更新進行即時本地變更和服務器同步
+sidebar:
+  order: 2
+---
+
+# Mutations
+
+Collections 支持 insert、update 和 delete 操作。默認情況下，它們會觸發相應的處理程序，這些處理程序負責將變更寫入後端。
+
+## 基本操作
+
+### Insert
+
+```tsx
+todoCollection.insert({
+  id: crypto.randomUUID(),
+  text: "新待辦事項",
+  completed: false,
+  createdAt: new Date(),
+})
+```
+
+### Update
+
+```tsx
+// 簡單更新
+todoCollection.update(todo.id, {
+  text: "已更新的文本"
+})
+
+// 使用函數更新
+todoCollection.update(todo.id, (draft) => {
+  draft.completed = !draft.completed
+  draft.text = "已更新"
+})
+```
+
+### Delete
+
+```tsx
+todoCollection.delete(todo.id)
+```
+
+## 樂觀狀態
+
+Collection 維護單獨的樂觀狀態。當 Live Queries 從 Collection 讀取時，它們會看到一個本地視圖，將樂觀變更疊加在不可變的同步數據之上。
+
+樂觀狀態一直保持到處理程序解析，此時數據被持久化到服務器並同步回來。如果處理程序拋出錯誤，樂觀狀態會回滾。
+
+## 自定義操作
+
+對於更複雜的變更，使用 `createOptimisticAction`：
+
+```tsx
+import { createOptimisticAction } from '@tanstack/db'
+
+const archiveTodo = createOptimisticAction(
+  todoCollection,
+  async (todoId) => {
+    // 樂觀更新
+    return {
+      type: 'update',
+      id: todoId,
+      changes: (draft) => {
+        draft.archived = true
+      }
+    }
+  },
+  async (todoId) => {
+    // 服務器同步
+    await fetch(`/api/todos/${todoId}/archive`, { method: 'POST' })
+  }
+)
+
+// 使用
+await archiveTodo(todo.id)
+```
+
+## 事務
+
+對於涉及多個 Collections 的複雜操作：
+
+```tsx
+import { createTransaction } from '@tanstack/db'
+
+const moveTodo = createTransaction(
+  async (todoId, newListId) => {
+    return [
+      todoCollection.update(todoId, (draft) => {
+        draft.listId = newListId
+      }),
+      listCollection.update(newListId, (draft) => {
+        draft.todoCount++
+      })
+    ]
+  },
+  async (todoId, newListId) => {
+    // 全部或無事務
+    await fetch('/api/move-todo', {
+      method: 'POST',
+      body: JSON.stringify({ todoId, newListId })
+    })
+  }
+)
+```

@@ -1,0 +1,22 @@
+---
+title: 核心 API
+description: TanStack DB 核心 API 參考
+sidebar:
+  order: 1
+---
+
+# 核心 API
+
+## createCollection
+
+創建一個新的 Collection。
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+
+const collection = createCollection({
+  id: 'my-collection',
+  schema: mySchema,
+  // ... 選項
+})
+```

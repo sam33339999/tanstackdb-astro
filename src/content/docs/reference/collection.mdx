@@ -1,0 +1,66 @@
+---
+title: Collection API
+description: Collection 實例 API
+sidebar:
+  order: 2
+---
+
+# Collection API
+
+## 方法
+
+### get(id)
+
+通過 ID 獲取單個項目。
+
+```tsx
+const user = usersCollection.get('user-123')
+```
+
+### toArray()
+
+獲取所有項目作為數組。
+
+```tsx
+const allUsers = usersCollection.toArray
+```
+
+### has(id)
+
+檢查項目是否存在。
+
+```tsx
+const exists = usersCollection.has('user-123')
+```
+
+### insert(data)
+
+插入新項目。
+
+```tsx
+usersCollection.insert({
+  id: 'user-123',
+  name: 'John'
+})
+```
+
+### update(id, changes)
+
+更新項目。
+
+```tsx
+usersCollection.update('user-123', { name: 'Jane' })
+
+// 或使用函數
+usersCollection.update('user-123', (draft) => {
+  draft.name = 'Jane'
+})
+```
+
+### delete(id)
+
+刪除項目。
+
+```tsx
+usersCollection.delete('user-123')
+```

@@ -1,0 +1,32 @@
+---
+title: Svelte
+description: 在 Svelte 中使用 TanStack DB
+sidebar:
+  order: 5
+---
+
+# Svelte 整合
+
+```svelte
+<script lang="ts">
+  import { useLiveQuery } from '@tanstack/svelte-db'
+  import { eq } from '@tanstack/db'
+
+  const { data, isLoading, error } = useLiveQuery((q) =>
+    q.from({ user: usersCollection })
+      .where(({ user }) => eq(user.active, true))
+  )
+</script>
+
+{#if isLoading()}
+  <div>載入中...</div>
+{:else if error()}
+  <div>錯誤：{error.message}</div>
+{:else}
+  <ul>
+    {#each data() as user (user.id)}
+      <li>{user.name}</li>
+    {/each}
+  </ul>
+{/if}
+```

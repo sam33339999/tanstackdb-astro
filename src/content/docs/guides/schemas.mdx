@@ -1,0 +1,38 @@
+---
+title: Schema 驗證
+description: 使用 Zod、Valibot 等進行運行時驗證和類型推斷
+sidebar:
+  order: 3
+---
+
+# Schema 驗證
+
+所有 Collections 都可選地（但強烈推薦）支持添加 schema。
+
+## 使用 Zod
+
+```tsx
+import { z } from 'zod'
+
+const todoSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  completed: z.boolean().default(false),
+  createdAt: z.string().transform(val => new Date(val)),
+  priority: z.number().default(0)
+})
+
+const collection = createCollection(
+  queryCollectionOptions({
+    schema: todoSchema,
+    // ...
+  })
+)
+```
+
+## Schema 好處
+
+1. **運行時驗證** - 確保數據在進入 Collection 之前符合約束
+2. **類型轉換** - 將輸入類型轉換為豐富的輸出類型（例如 string → Date）
+3. **默認值** - 自動填充缺失字段
+4. **類型安全** - 從 Schema 推斷 TypeScript 類型

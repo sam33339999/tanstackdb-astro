@@ -1,0 +1,45 @@
+---
+title: Collection Options Creators
+description: 創建可重複使用的 Collection 配置工廠
+sidebar:
+  order: 5
+---
+
+# Collection Options Creators
+
+創建可重複使用的 Collection 配置函數以保持代碼 DRY。
+
+## 基本模式
+
+```tsx
+import { queryCollectionOptions } from '@tanstack/query-db-collection'
+
+const createTodoCollection = (endpoint: string) =>
+  queryCollectionOptions({
+    queryKey: ['todos', endpoint],
+    queryFn: async () => fetch(`/api/${endpoint}`).then(r => r.json()),
+    getKey: (item) => item.id,
+    onInsert: async ({ transaction }) => {
+      await fetch(`/api/${endpoint}`, {
+        method: 'POST',
+        body: JSON.stringify(transaction.mutations[0].modified)
+      })
+    },
+    onUpdate: async ({ transaction }) => {
+      const { original, modified } = transaction.mutations[0]
+      await fetch(`/api/${endpoint}/${original.id}`, {
+        method: 'PUT',
+        body: JSON.stringify(modified)
+      })
+    },
+    onDelete: async ({ transaction }) => {
+      await fetch(`/api/${endpoint}/${transaction.mutations[0].original.id}`, {
+        method: 'DELETE'
+      })
+    }
+  })
+
+// 使用
+const todosCollection = createCollection(createTodoCollection('todos'))
+const tasksCollection = createCollection(createTodoCollection('tasks'))
+```

@@ -1,0 +1,52 @@
+---
+title: 錯誤處理
+description: 處理查詢和變更中的錯誤
+sidebar:
+  order: 4
+---
+
+# 錯誤處理
+
+## 查詢錯誤
+
+```tsx
+const { data, error, status } = useLiveQuery((q) =>
+  q.from({ todo: todoCollection })
+)
+
+if (status === 'error') {
+  return <div>錯誤：{error.message}</div>
+}
+```
+
+## 變更錯誤
+
+變更處理程序中的錯誤會自動觸發樂觀狀態回滾：
+
+```tsx
+const collection = createCollection(
+  queryCollectionOptions({
+    onUpdate: async ({ transaction }) => {
+      try {
+        await api.update(transaction.mutations[0])
+      } catch (error) {
+        // 樂觀狀態自動回滾
+        throw error
+      }
+    }
+  })
+)
+```
+
+## 重試邏輯
+
+TanStack DB 繼承 TanStack Query 的重試機制：
+
+```tsx
+const collection = createCollection(
+  queryCollectionOptions({
+    retry: 3,
+    retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000),
+  })
+)
+```

@@ -1,0 +1,52 @@
+---
+title: 概觀
+description: TanStack DB 是響應式的 API 客戶端資料存儲，解決現代應用開發的數據管理問題
+sidebar:
+  order: 1
+---
+
+# TanStack DB 概觀
+
+歡迎來到 TanStack DB 文檔。TanStack DB 是響應式的 API 客戶端資料存儲，它解決了構建快速現代應用的問題，幫助您：
+
+- **避免端點蔓延** - 通過將數據載入規範化的 Collections 來避免網絡瀑布式請求
+- **優化客戶端性能** - 通過亞毫秒級即時查詢和實時響應性
+- **將網絡從交互路徑中移除** - 通過即時樂觀寫入
+
+數據載入得到優化，交互感覺瞬間完成，後端保持簡單，應用保持快速。無論載入多少數據。
+
+## 核心概念
+
+TanStack DB 由三個核心部分組成：
+
+### 1. Collections（集合）
+
+Collections 是類型化的物件集合，可以載入數據。它們的設計目的是將數據載入到應用中與將數據綁定到組件解耦。
+
+Collections 可以通過多種方式填充：
+
+- **獲取數據** - 例如使用 TanStack Query 從 API 端點
+- **同步數據** - 例如使用 ElectricSQL 等同步引擎
+- **本地存儲** - 例如使用 localStorage 存儲用戶偏好設置或內存客戶端數據
+
+### 2. Live Queries（即時查詢）
+
+Live Queries 用於從 Collections 中查詢數據。它們是響應式的：當底層數據以影響查詢結果的方式發生變化時，結果會增量更新並從查詢返回，觸發重新渲染。
+
+基於 differential dataflow 的 TypeScript 實現，使查詢結果能夠增量更新（而不是重新運行整個查詢）。這使它們速度極快，通常在亞毫秒級別，即使對高度複雜的查詢也是如此。
+
+### 3. Optimistic Mutations（樂觀更新）
+
+Collections 支持 insert、update 和 delete 操作。調用時，默認情況下會觸發相應的處理程序，這些處理程序負責將變更寫入後端。
+
+Collection 將樂觀狀態與同步數據分開維護。當即時查詢從 Collection 讀取時，它們看到的是本地視圖，將樂觀變更疊加在不可變的同步數據之上。
+
+## 與 TanStack Query 的關係
+
+TanStack DB 擴展了 TanStack Query，增加了：
+
+- **Collections** - 用於規範化數據存儲
+- **Live Queries** - 用於跨 Collections 的即時查詢
+- **Optimistic Mutations** - 用於自動管理的樂觀狀態
+
+它與 REST API、同步引擎或任何數據源無縫協作。

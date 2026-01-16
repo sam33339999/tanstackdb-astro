@@ -1,0 +1,28 @@
+---
+title: Vue
+description: 在 Vue 中使用 TanStack DB
+sidebar:
+  order: 2
+---
+
+# Vue 整合
+
+```vue
+<script setup lang="ts">
+import { useLiveQuery } from '@tanstack/vue-db'
+import { eq } from '@tanstack/db'
+
+const { data, isLoading, error } = useLiveQuery((q) =>
+  q.from({ user: usersCollection })
+    .where(({ user }) => eq(user.active, true))
+)
+</script>
+
+<template>
+  <div v-if="isLoading">載入中...</div>
+  <div v-else-if="error">錯誤：{{ error.message }}</div>
+  <ul v-else>
+    <li v-for="user in data" :key="user.id">{{ user.name }}</li>
+  </ul>
+</template>
+```

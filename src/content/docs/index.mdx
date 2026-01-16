@@ -1,40 +1,43 @@
 ---
-title: Welcome to Starlight
-description: Get started building your docs site with Starlight.
-template: splash # Remove or comment out this line to display the site sidebar on this page.
+title: TanStack DB 文檔
+description: TanStack DB 是響應式的 API 客戶端資料存儲，提供 Collections、Live Queries 和 Optimistic Mutations
+template: splash
 hero:
-  tagline: Congrats on setting up a new Starlight project!
+  tagline: 響應式 API 客戶端資料存儲
   image:
-    file: ../../assets/houston.webp
+    file: ../../assets/logo.svg
   actions:
-    - text: Example Guide
-      link: /guides/example/
+    - text: 快速開始
+      link: /getting-started/quick-start/
       icon: right-arrow
-    - text: Read the Starlight docs
-      link: https://starlight.astro.build
+    - text: 查看官方文檔
+      link: https://tanstack.com/db/latest
       icon: external
       variant: minimal
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-## Next steps
+## 核心功能
 
 <CardGrid stagger>
-	<Card title="Update content" icon="pencil">
-		Edit `src/content/docs/index.mdx` to see this page change.
-	</Card>
-	<Card title="Change page layout" icon="document">
-		Delete `template: splash` in `src/content/docs/index.mdx` to display a
-		sidebar on this page.
-	</Card>
-	<Card title="Add new content" icon="add-document">
-		Add Markdown or MDX files to `src/content/docs` to create new pages.
-	</Card>
-	<Card title="Configure your site" icon="setting">
-		Edit your `sidebar` and other config in `astro.config.mjs`.
-	</Card>
-	<Card title="Read the docs" icon="open-book">
-		Learn more in [the Starlight Docs](https://starlight.astro.build/).
-	</Card>
+  <Card title="Collections" icon="database">
+    Collections 是類型化的物件集合，可以載入和同步資料。支持多種來源，包括 REST API、同步引擎和本地存儲。
+  </Card>
+  <Card title="Live Queries" icon="search">
+    即時查詢在 Collections 上響應式運行，支援過濾、排序、連接和聚合，更新速度極快。
+  </Card>
+  <Card title="Optimistic Mutations" icon="lightning">
+    樂觀更新提供即時的本地變更，自動同步到後端，並管理回滾和狀態。
+  </Card>
+  <Card title="框架整合" icon="code">
+    支持 React、Vue、Angular、Solid 和 Svelte，無縫整合到您的現有應用中。
+  </Card>
 </CardGrid>
+
+## 為什麼選擇 TanStack DB？
+
+- **極速性能**：基於 differential dataflow 的 TypeScript 實現，查詢速度亞毫秒級
+- **類型安全**：完整的 TypeScript 支援，自動推斷查詢結果類型
+- **靈活數據源**：支持 REST API、ElectricSQL、RxDB、PowerSync 等多種數據源
+- **即時響應**：數據變更自動觸發 UI 更新，無需手動刷新

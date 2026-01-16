@@ -1,0 +1,33 @@
+---
+title: Solid
+description: 在 Solid 中使用 TanStack DB
+sidebar:
+  order: 4
+---
+
+# Solid 整合
+
+```tsx
+import { useLiveQuery } from '@tanstack/solid-db'
+import { eq } from '@tanstack/db'
+import { For, Show } from 'solid-js'
+
+function UserList() {
+  const { data, isLoading, error } = useLiveQuery((q) =>
+    q.from({ user: usersCollection })
+      .where(({ user }) => eq(user.active, true))
+  )
+
+  return (
+    <Show when={isLoading()} fallback={<Show when={error()} fallback={
+      <ul>
+        <For each={data()}>
+          {(user) => <li>{user.name}</li>}
+        </For>
+      </ul>
+    />}>
+      <div>載入中...</div>
+    </Show>
+  )
+}
+```

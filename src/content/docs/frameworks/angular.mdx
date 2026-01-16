@@ -1,0 +1,29 @@
+---
+title: Angular
+description: 在 Angular 中使用 TanStack DB
+sidebar:
+  order: 3
+---
+
+# Angular 整合
+
+```typescript
+import { Component } from '@angular/core'
+import { injectLiveQuery } from '@tanstack/angular-db'
+import { eq } from '@tanstack/db'
+
+@Component({
+  selector: 'user-list',
+  template: `
+    @for (user of users.data(); track user.id) {
+      <li>{{ user.name }}</li>
+    }
+  `
+})
+export class UserListComponent {
+  users = injectLiveQuery((q) =>
+    q.from({ user: usersCollection })
+      .where(({ user }) => eq(user.active, true))
+  )
+}
+```

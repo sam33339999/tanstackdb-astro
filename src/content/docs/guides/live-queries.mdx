@@ -1,0 +1,140 @@
+---
+title: Live Queries
+description: 使用 TanStack DB 的強大查詢系統進行數據過濾、轉換和聚合
+sidebar:
+  order: 1
+---
+
+# Live Queries
+
+TanStack DB 提供強大、類型安全的查詢系統，允許您使用類似 SQL 的流暢 API 從 Collections 中獲取、過濾、轉換和聚合數據。所有查詢默認都是**即時的**，意味著它們會在底層數據變化時自動更新。
+
+## 基本用法
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+import { eq } from '@tanstack/db'
+
+function TodoList() {
+  const { data: todos } = useLiveQuery((q) =>
+    q.from({ todo: todoCollection })
+     .where(({ todo }) => eq(todo.completed, false))
+     .orderBy(({ todo }) => todo.createdAt, 'desc')
+  )
+
+  return (
+    <ul>
+      {todos.map((todo) => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+## 查詢方法
+
+### from
+
+指定要查詢的 Collection：
+
+```tsx
+q.from({ user: usersCollection })
+```
+
+### where
+
+過濾數據：
+
+```tsx
+import { eq, gt, and, or } from '@tanstack/db'
+
+// 簡單條件
+q.where(({ user }) => eq(user.active, true))
+
+// 多個條件（AND）
+q.where(({ user }) => eq(user.active, true))
+ .where(({ user }) => gt(user.age, 18))
+
+// 複雜條件
+q.where(({ user }) => 
+  and(
+    eq(user.active, true),
+    or(
+      gt(user.age, 25),
+      eq(user.role, 'admin')
+    )
+  )
+)
+```
+
+### select
+
+選擇和轉換字段：
+
+```tsx
+q.select(({ user }) => ({
+  id: user.id,
+  name: user.name,
+  displayName: `${user.firstName} ${user.lastName}`,
+  isAdult: gt(user.age, 18)
+}))
+```
+
+### join
+
+連接多個 Collections：
+
+```tsx
+q.join(
+  { post: postsCollection },
+  ({ user, post }) => eq(user.id, post.userId),
+  'inner' // 'left', 'right', 'inner', 'full'
+)
+```
+
+### orderBy
+
+排序結果：
+
+```tsx
+q.orderBy(({ user }) => user.name, 'asc')
+q.orderBy(({ user }) => user.createdAt, 'desc')
+```
+
+### limit 和 offset
+
+分頁：
+
+```tsx
+q.limit(20).offset(40) // 第 3 頁，每頁 20 項
+```
+
+## 聚合函數
+
+```tsx
+import { count, sum, avg, min, max } from '@tanstack/db'
+
+q.groupBy(({ user }) => user.departmentId)
+ .select(({ user }) => ({
+   departmentId: user.departmentId,
+   userCount: count(user.id),
+   avgSalary: avg(user.salary),
+   totalSalary: sum(user.salary),
+ }))
+```
+
+## 條件查詢
+
+```tsx
+function UserList({ userId }: { userId?: string }) {
+  const { data, isEnabled } = useLiveQuery((q) => {
+    if (!userId) return undefined // 禁用查詢
+    return q.from({ users: usersCollection })
+      .where(({ users }) => eq(users.id, userId))
+  }, [userId])
+
+  if (!isEnabled) return <div>請選擇用戶</div>
+  return <div>{data?.name}</div>
+}
+```

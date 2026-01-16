@@ -1,0 +1,34 @@
+---
+title: Query Collection
+description: 使用 TanStack Query 與 REST API
+sidebar:
+  order: 1
+---
+
+# Query Collection
+
+Query Collection 使用 TanStack Query 從 REST API 載入數據。
+
+## 安裝
+
+```bash
+npm install @tanstack/query-db-collection
+```
+
+## 使用
+
+```tsx
+import { createCollection } from "@tanstack/react-db"
+import { queryCollectionOptions } from "@tanstack/query-db-collection"
+
+const todoCollection = createCollection(
+  queryCollectionOptions({
+    queryKey: ["todos"],
+    queryFn: async () => {
+      const response = await fetch("/api/todos")
+      return response.json()
+    },
+    getKey: (item) => item.id,
+  })
+)
+```

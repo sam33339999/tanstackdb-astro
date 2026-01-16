@@ -1,0 +1,64 @@
+---
+title: React
+description: 在 React 中使用 TanStack DB
+sidebar:
+  order: 1
+---
+
+# React 整合
+
+## Hooks
+
+### useLiveQuery
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+import { eq } from '@tanstack/db'
+
+function UserList() {
+  const { data, isLoading, error } = useLiveQuery((q) =>
+    q.from({ user: usersCollection })
+      .where(({ user }) => eq(user.active, true))
+  )
+
+  if (isLoading) return <div>載入中...</div>
+  if (error) return <div>錯誤：{error.message}</div>
+
+  return (
+    <ul>
+      {data?.map(user => (
+        <li key={user.id}>{user.name}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### useLiveSuspenseQuery
+
+```tsx
+import { useLiveSuspenseQuery } from '@tanstack/react-db'
+import { Suspense } from 'react'
+
+function UserList() {
+  const { data } = useLiveSuspenseQuery((q) =>
+    q.from({ user: usersCollection })
+  )
+
+  return (
+    <ul>
+      {data.map(user => (
+        <li key={user.id}>{user.name}</li>
+      ))}
+    </ul>
+  )
+}
+
+function App() {
+  return (
+    <Suspense fallback={<div>載入中...</div>}>
+      <UserList />
+    </Suspense>
+  )
+}
+```
