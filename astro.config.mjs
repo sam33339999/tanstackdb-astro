@@ -4,6 +4,10 @@ import starlight from '@astrojs/starlight';
 
 // https://astro.build/config
 export default defineConfig({
+	server: {
+		host: true,
+		port: 4321,
+	},
 	integrations: [
 		starlight({
 			title: 'TanStack DB 文檔',

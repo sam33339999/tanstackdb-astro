@@ -1,13 +1,13 @@
 ---
 title: 安裝
-description: 安裝 TanStack DB 及其框架適配器
+description: 安裝 TanStack DB 及其框架配接器
 sidebar:
   order: 3
 ---
 
 # 安裝
 
-## 核心包
+## 核心套件
 
 ```bash
 npm install @tanstack/react-db
@@ -15,7 +15,7 @@ npm install @tanstack/react-db
 
 ## Collection 類型
 
-根據您的數據源安裝相應的 Collection 包：
+根據您的資料來源安裝相應的 Collection 套件：
 
 ### Query Collection（REST API）
 
@@ -31,7 +31,7 @@ npm install @tanstack/query-db-collection
 npm install @tanstack/electric-db-collection
 ```
 
-用於與 ElectricSQL 實時同步一起使用。
+用於與 ElectricSQL 即時同步一起使用。
 
 ### RxDB Collection
 
@@ -47,7 +47,7 @@ npm install @tanstack/rxdb-db-collection
 npm install @tanstack/powersync-db-collection
 ```
 
-用於與 PowerSync SQLite 數據庫一起使用。
+用於與 PowerSync SQLite 資料庫一起使用。
 
 ### LocalStorage Collection
 
@@ -55,7 +55,7 @@ npm install @tanstack/powersync-db-collection
 npm install @tanstack/localstorage-db-collection
 ```
 
-用於跨會話和標籤頁同步的本地狀態。
+用於跨工作階段和分頁同步的本機狀態。
 
 ### LocalOnly Collection
 
@@ -63,9 +63,9 @@ npm install @tanstack/localstorage-db-collection
 npm install @tanstack/store
 ```
 
-用於不需要持久化的內存客戶端數據。
+用於不需要持久化的記憶體客戶端資料。
 
-## 框架適配器
+## 框架配接器
 
 ### React
 
@@ -99,17 +99,17 @@ npm install @tanstack/svelte-db
 
 ## TypeScript 類型
 
-所有包都包含內置的 TypeScript 類型定義。無需額外安裝。
+所有套件都包含內建的 TypeScript 類型定義。無需額外安裝。
 
 ## React Native
 
-使用 React Native 時，需要安裝 UUID 生成庫：
+使用 React Native 時，需要安裝 UUID 產生函式庫：
 
 ```bash
 npm install react-native-random-uuid
 ```
 
-然後在應用入口點導入：
+然後在應用程式進入點匯入：
 
 ```javascript
 import "react-native-random-uuid"

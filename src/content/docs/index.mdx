@@ -1,16 +1,16 @@
 ---
-title: TanStack DB 文檔
-description: TanStack DB 是響應式的 API 客戶端資料存儲，提供 Collections、Live Queries 和 Optimistic Mutations
+title: TanStack DB 文件
+description: TanStack DB 是響應式的 API 客戶端資料儲存，提供 Collections、Live Queries 和 Optimistic Mutations
 template: splash
 hero:
-  tagline: 響應式 API 客戶端資料存儲
+  tagline: 響應式 API 客戶端資料儲存
   image:
     file: ../../assets/logo.svg
   actions:
     - text: 快速開始
       link: /getting-started/quick-start/
       icon: right-arrow
-    - text: 查看官方文檔
+    - text: 查看官方文件
       link: https://tanstack.com/db/latest
       icon: external
       variant: minimal
@@ -22,22 +22,22 @@ import { Card, CardGrid } from '@astrojs/starlight/components';
 
 <CardGrid stagger>
   <Card title="Collections" icon="database">
-    Collections 是類型化的物件集合，可以載入和同步資料。支持多種來源，包括 REST API、同步引擎和本地存儲。
+    Collections 是類型化的物件集合，可以載入和同步資料。支援多種來源，包括 REST API、同步引擎和本地儲存。
   </Card>
   <Card title="Live Queries" icon="search">
-    即時查詢在 Collections 上響應式運行，支援過濾、排序、連接和聚合，更新速度極快。
+    即時查詢在 Collections 上響應式執行，支援過濾、排序、連接和聚合，更新速度極快。
   </Card>
   <Card title="Optimistic Mutations" icon="lightning">
-    樂觀更新提供即時的本地變更，自動同步到後端，並管理回滾和狀態。
+    樂觀更新提供即時的本地變更，自動同步到後台，並管理回滾和狀態。
   </Card>
   <Card title="框架整合" icon="code">
-    支持 React、Vue、Angular、Solid 和 Svelte，無縫整合到您的現有應用中。
+    支援 React、Vue、Angular、Solid 和 Svelte，無縫整合到您現有的應用程式中。
   </Card>
 </CardGrid>
 
 ## 為什麼選擇 TanStack DB？
 
-- **極速性能**：基於 differential dataflow 的 TypeScript 實現，查詢速度亞毫秒級
+- **極速效能**：基於 differential dataflow 的 TypeScript 實作，查詢速度亞毫秒級
 - **類型安全**：完整的 TypeScript 支援，自動推斷查詢結果類型
-- **靈活數據源**：支持 REST API、ElectricSQL、RxDB、PowerSync 等多種數據源
-- **即時響應**：數據變更自動觸發 UI 更新，無需手動刷新
+- **彈性資料來源**：支援 REST API、ElectricSQL、RxDB、PowerSync 等多種資料來源
+- **即時響應**：資料變更自動觸發 UI 更新，無需手動重新整理

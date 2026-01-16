@@ -7,13 +7,13 @@ sidebar:
 
 # 快速開始
 
-TanStack DB 是響應式客戶端優先的 API 資料存儲。停止為每個視圖構建自定義端點——按組件需要查詢數據。
+TanStack DB 是響應式客戶端優先的 API 資料儲存。停止為每個檢視建構自訂端點——按元件需要查詢資料。
 
-本示例將展示如何：
+本範例將展示如何：
 
-- 使用 TanStack Query 載入數據到 Collections
-- 使用極速的即時查詢查詢數據
-- 使用即時樂觀更新變更數據
+- 使用 TanStack Query 載入資料到 Collections
+- 使用極速的即時查詢查詢資料
+- 使用即時樂觀更新變更資料
 
 ## 安裝
 
@@ -21,15 +21,15 @@ TanStack DB 是響應式客戶端優先的 API 資料存儲。停止為每個視
 npm install @tanstack/react-db @tanstack/query-db-collection
 ```
 
-## 1. 創建 Collection
+## 1. 建立 Collection
 
-Collections 存儲您的數據並處理持久化。`queryCollectionOptions` 使用 TanStack Query 載入數據並定義服務器同步的變更處理程序：
+Collections 儲存您的資料並處理持久化。`queryCollectionOptions` 使用 TanStack Query 載入資料並定義伺服器同步的變更處理程式：
 
 ```tsx
 import { createCollection } from "@tanstack/react-db"
 import { queryCollectionOptions } from "@tanstack/query-db-collection"
 
-// 定義使用 TanStack Query 載入數據的 Collection
+// 定義使用 TanStack Query 載入資料的 Collection
 const todoCollection = createCollection(
   queryCollectionOptions({
     queryKey: ["todos"],
@@ -63,7 +63,7 @@ const todoCollection = createCollection(
 
 ## 2. 使用 Live Queries 查詢
 
-即時查詢在數據變化時響應式更新。它們支持過濾、排序、連接和轉換：
+即時查詢在資料變化時響應式更新。它們支援過濾、排序、連接和轉換：
 
 ```tsx
 import { useLiveQuery } from "@tanstack/react-db"
@@ -77,7 +77,7 @@ function TodoList() {
      .orderBy(({ todo }) => todo.createdAt, "desc")
   )
 
-  // 轉換數據
+  // 轉換資料
   const { data: todoSummary } = useLiveQuery((q) =>
     q.from({ todo: todoCollection })
      .select(({ todo }) => ({
@@ -93,7 +93,7 @@ function TodoList() {
 
 ## 3. 樂觀更新
 
-變更立即應用並同步到您的服務器。如果服務器請求失敗，更改會自動回滾：
+變更立即套用並同步到您的伺服器。如果伺服器請求失敗，變更會自動回滾：
 
 ```tsx
 function TodoActions({ todo }) {
@@ -124,7 +124,7 @@ function TodoActions({ todo }) {
 
   return (
     <div>
-      <button onClick={addTodo}>添加待辦</button>
+      <button onClick={addTodo}>新增待辦</button>
       <button onClick={toggleComplete}>切換狀態</button>
       <button onClick={() => updateText("已更新！")}>編輯</button>
       <button onClick={deleteTodo}>刪除</button>
@@ -135,10 +135,10 @@ function TodoActions({ todo }) {
 
 ## 下一步
 
-您現在已經了解 TanStack DB 的基礎知識！Collection 載入和持久化數據，即時查詢提供響應式視圖，變更提供即時反饋和自動服務器同步。
+您現在已經了解 TanStack DB 的基礎知識！Collection 載入和持久化資料，即時查詢提供響應式檢視，變更提供即時回饋和自動伺服器同步。
 
-探索文檔以了解更多：
+探索文件以了解更多：
 
-- **概觀** - 完整的功能概述和示例
-- **Live Queries** - 高級查詢、連接和聚合
-- **Mutations** - 自定義操作和事務
+- **概觀** - 完整的功能概述和範例
+- **Live Queries** - 進階查詢、連接和聚合
+- **Mutations** - 自訂操作和交易

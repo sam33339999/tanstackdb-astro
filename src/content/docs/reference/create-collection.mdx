@@ -7,4 +7,310 @@ sidebar:
 
 # create collection
 
-`create collection` API 參考文檔準備中...
+`createCollection` 函式用於建立一個新的 Collection，這是 TanStack DB 中管理資料的核心單位。
+
+## 函式簽章
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+
+function createCollection<T>(
+  options: CollectionOptions<T>
+): Collection<T>
+```
+
+## 參數
+
+### `options: CollectionOptions<T>`
+
+Collection 的設定選項物件。
+
+| 屬性 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| `primaryKey` | `string` | ✅ | 用作唯一識別的欄位名稱 |
+| `schema` | `ZodSchema` | ❌ | 用於驗證的 Zod schema |
+| `initialData` | `T[]` | ❌ | 初始資料 |
+| `id` | `string` | ❌ | Collection 的唯一識別碼 |
+
+### `primaryKey: string`
+
+指定哪個欄位作為項目的唯一識別碼。
+
+```tsx
+const collection = createCollection({
+  primaryKey: 'id', // 使用 'id' 欄位作為主鍵
+  // ...
+})
+```
+
+### `schema: ZodSchema` (可選)
+
+使用 Zod schema 進行資料驗證。
+
+```tsx
+import { z } from 'zod'
+
+const todoSchema = z.object({
+  id: z.string(),
+  text: z.string().min(1),
+  completed: z.boolean().default(false),
+  createdAt: z.string()
+})
+
+const collection = createCollection({
+  primaryKey: 'id',
+  schema: todoSchema
+})
+```
+
+### `initialData: T[]` (可選)
+
+提供 Collection 的初始資料。
+
+```tsx
+const collection = createCollection({
+  primaryKey: 'id',
+  initialData: [
+    { id: '1', text: '學習 TanStack DB', completed: false },
+    { id: '2', text: '建立應用程式', completed: true }
+  ]
+})
+```
+
+## 回傳值
+
+回傳一個 `Collection<T>` 物件，包含以下方法和屬性：
+
+### 方法
+
+| 方法 | 說明 |
+|------|------|
+| `findOne(options)` | 查詢單一項目 |
+| `findMany(options)` | 查詢多個項目 |
+| `query(options)` | 建立即時查詢 |
+| `mutate` | 變更資料的方法物件 |
+
+### `mutate` 物件
+
+| 方法 | 說明 |
+|------|------|
+| `insert(item)` | 新增項目 |
+| `update(item)` | 更新項目 |
+| `delete(id)` | 刪除項目 |
+| `replace(items)` | 替換所有項目 |
+| `clear()` | 清空所有項目 |
+
+## 使用範例
+
+### 基本 Collection
+
+```tsx
+const todosCollection = createCollection({
+  primaryKey: 'id',
+  initialData: [
+    { id: '1', text: '完成文件', completed: false }
+  ]
+})
+
+// 查詢所有項目
+const allTodos = todosCollection.findMany()
+
+// 查詢單一項目
+const todo = todosCollection.findOne({
+  where: { id: '1' }
+})
+```
+
+### 使用 Schema 驗證
+
+```tsx
+import { z } from 'zod'
+
+const userSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string().min(2).max(100),
+  email: z.string().email(),
+  age: z.number().min(0).max(150).optional()
+})
+
+const usersCollection = createCollection({
+  primaryKey: 'id',
+  schema: userSchema
+})
+
+// 這會通過驗證
+usersCollection.mutate.insert({
+  id: crypto.randomUUID(),
+  name: '張三',
+  email: 'zhangsan@example.com'
+})
+
+// 這會拋出驗證錯誤
+usersCollection.mutate.insert({
+  id: 'invalid-uuid', // 無效的 UUID
+  name: 'A', // 名稱太短
+  email: 'not-an-email' // 無效的 email
+})
+```
+
+### 即時查詢
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoList() {
+  // 建立即時查詢
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { completed: false }
+    })
+  )
+
+  return (
+    <ul>
+      {todos.map(todo => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 變更資料
+
+```tsx
+// 新增項目
+todosCollection.mutate.insert({
+  id: crypto.randomUUID(),
+  text: '新待辦事項',
+  completed: false
+})
+
+// 更新項目
+todosCollection.mutate.update({
+  id: '1',
+  text: '更新後的文字',
+  completed: true
+})
+
+// 刪除項目
+todosCollection.mutate.delete('1')
+
+// 替換所有項目
+todosCollection.mutate.replace([
+  { id: '2', text: '新的資料', completed: false }
+])
+
+// 清空 Collection
+todosCollection.mutate.clear()
+```
+
+## 類型推斷
+
+Collection 會根據 `initialData` 或 `schema` 自動推斷類型：
+
+```tsx
+// 從 initialData 推斷
+const collection = createCollection({
+  primaryKey: 'id',
+  initialData: [
+    { id: '1', name: '項目', value: 100 }
+  ]
+})
+
+// TypeScript 知道項目的類型
+type Item = typeof collection.$inferItem
+// { id: string, name: string, value: number }
+
+// 從 schema 推斷
+import { z } from 'zod'
+
+const schema = z.object({
+  id: z.string(),
+  name: z.string()
+})
+
+const typedCollection = createCollection({
+  primaryKey: 'id',
+  schema
+})
+
+type SchemaItem = typeof typedCollection.$inferItem
+// { id: string, name: string }
+```
+
+## 注意事項
+
+### 主鍵必須唯一
+
+```tsx
+const collection = createCollection({
+  primaryKey: 'id'
+})
+
+// ❌ 錯誤：重複的 ID
+collection.mutate.insert({ id: '1', name: 'A' })
+collection.mutate.insert({ id: '1', name: 'B' }) // 會拋出錯誤
+
+// ✅ 正確：唯一的 ID
+collection.mutate.insert({ id: '1', name: 'A' })
+collection.mutate.insert({ id: '2', name: 'B' })
+```
+
+### Schema 驗證在變更時執行
+
+```tsx
+const schema = z.object({
+  id: z.string(),
+  name: z.string().min(3)
+})
+
+const collection = createCollection({
+  primaryKey: 'id',
+  schema
+})
+
+// insert 時驗證
+collection.mutate.insert({ id: '1', name: 'AB' }) // ❌ 拋出錯誤
+
+// update 時驗證
+collection.mutate.insert({ id: '1', name: 'ABC' })
+collection.mutate.update({ id: '1', name: 'D' }) // ❌ 拋出錯誤
+```
+
+## 進階使用
+
+### 複雜查詢
+
+```tsx
+const results = collection.findMany({
+  where: {
+    status: 'active'
+  },
+  orderBy: {
+    createdAt: 'desc'
+  },
+  limit: 10,
+  offset: 0
+})
+```
+
+### 監聽變更
+
+```tsx
+const unsubscribe = collection.subscribe({
+  onInsert: (item) => console.log('新增：', item),
+  onUpdate: (item) => console.log('更新：', item),
+  onDelete: (id) => console.log('刪除：', id)
+})
+
+// 記得取消訂閱
+unsubscribe()
+```
+
+## 相關資源
+
+- [Collection Creators](/docs/guides/collection-creators)
+- [Live Queries](/docs/guides/live-queries)
+- [Mutations](/docs/guides/mutations)
+- [Schema 驗證](/docs/guides/schemas)

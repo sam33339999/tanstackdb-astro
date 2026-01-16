@@ -7,4 +7,207 @@ sidebar:
 
 # LocalOnly Collection
 
-管理不需要持久化或跨標籤同步的內存客戶端數據或 UI 狀態。
+LocalOnly Collection 用於管理不需要持久化或跨分頁同步的記憶體客戶端資料或 UI 狀態。
+
+## 概述
+
+LocalOnly Collection 是最簡單的 Collection 類型，它將資料儲存在記憶體中。這類 Collection 非常適合用於：
+
+- UI 狀態管理（如表單輸入、篩選條件）
+- 臨時資料快取
+- 不需要持久化的會話資料
+- 客戶端計算結果
+
+## 主要特性
+
+- **記憶體儲存**：資料僅儲存在當前頁面的記憶體中
+- **無需設定**：不需要任何設定或安裝
+- **極快效能**：所有操作都在記憶體中完成
+- **類型安全**：完整的 TypeScript 支援
+- **無需同步**：不與伺服器或其他分頁同步
+
+## 使用範例
+
+### 建立 LocalOnly Collection
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+import { localOnlyCollectionOptions } from '@tanstack/react-db/collection-options'
+
+const todoFilterCollection = createCollection(
+  localOnlyCollectionOptions({
+    initialData: {
+      status: 'all',
+      search: '',
+      sortBy: 'createdAt'
+    },
+    primaryKey: 'id',
+  })
+)
+```
+
+### 用於 UI 狀態
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoFilters() {
+  const filters = useLiveQuery(todoFilterCollection.findOne())
+
+  return (
+    <div>
+      <select
+        value={filters?.status || 'all'}
+        onChange={(e) =>
+          todoFilterCollection.mutate.update({
+            ...filters,
+            status: e.target.value
+          })
+        }
+      >
+        <option value="all">全部</option>
+        <option value="active">進行中</option>
+        <option value="completed">已完成</option>
+      </select>
+
+      <input
+        type="text"
+        value={filters?.search || ''}
+        onChange={(e) =>
+          todoFilterCollection.mutate.update({
+            ...filters,
+            search: e.target.value
+          })
+        }
+        placeholder="搜尋..."
+      />
+    </div>
+  )
+}
+```
+
+### 用於臨時資料
+
+```tsx
+const draftTodosCollection = createCollection(
+  localOnlyCollectionOptions({
+    initialData: [],
+    primaryKey: 'id',
+  })
+)
+
+function DraftTodoList() {
+  const drafts = useLiveQuery(draftTodosCollection.findMany())
+
+  const addDraft = () => {
+    draftTodosCollection.mutate.insert({
+      id: crypto.randomUUID(),
+      text: '',
+      completed: false,
+      createdAt: new Date().toISOString()
+    })
+  }
+
+  return (
+    <div>
+      <button onClick={addDraft}>新增草稿</button>
+      {drafts.map(draft => (
+        <input
+          key={draft.id}
+          value={draft.text}
+          onChange={(e) =>
+            draftTodosCollection.mutate.update({
+              ...draft,
+              text: e.target.value
+            })
+          }
+        />
+      ))}
+    </div>
+  )
+}
+```
+
+## 限制與注意事項
+
+### 重要限制
+
+1. **無持久化**：頁面重新整理後，所有資料會遺失
+2. **不跨分頁**：每個瀏覽器分頁都有獨立的資料副本
+3. **不共享**：無法在不同的瀏覽器視窗或分頁間共享資料
+4. **不備份**：資料不會被備份或同步到任何地方
+
+### 適合的使用場景
+
+✅ **適合使用 LocalOnly Collection：**
+- 表單草稿和輸入狀態
+- UI 篩選和排序條件
+- 計算結果的中間狀態
+- 不需要持久化的臨時資料
+- 需要極快存取速度的場景
+
+❌ **不適合使用 LocalOnly Collection：**
+- 需要持久保存的使用者資料
+- 需要在多個分頁間共享的資料
+- 需要備份的重要資訊
+- 需要與伺服器同步的資料
+
+## 與其他 Collection 比較
+
+| 特性 | LocalOnly | LocalStorage | Query Collection |
+|------|-----------|--------------|------------------|
+| 持久化 | ❌ | ✅ | ✅ |
+| 跨分頁同步 | ❌ | ✅ | ❌ |
+| 效能 | 最快 | 快 | 中等 |
+| 網路需求 | 無 | 無 | 有 |
+| 資料量限制 | 記憶體限制 | ~5-10MB | 無限制 |
+
+## 進階使用
+
+### 結合 Schema 驗證
+
+```tsx
+import { z } from 'zod'
+import { createCollection } from '@tanstack/react-db'
+import { localOnlyCollectionOptions } from '@tanstack/react-db/collection-options'
+
+const filterSchema = z.object({
+  status: z.enum(['all', 'active', 'completed']),
+  search: z.string().max(100),
+  sortBy: z.enum(['createdAt', 'updatedAt', 'priority'])
+})
+
+const validatedFilterCollection = createCollection(
+  localOnlyCollectionOptions({
+    initialData: {
+      status: 'all',
+      search: '',
+      sortBy: 'createdAt'
+    },
+    primaryKey: 'id',
+    schema: filterSchema
+  })
+)
+```
+
+### 監聽變更
+
+```tsx
+import { useEffect } from 'react'
+
+function useFilterLogger() {
+  useEffect(() => {
+    const unsubscribe = todoFilterCollection.subscribe((event) => {
+      console.log('Filter changed:', event)
+    })
+
+    return unsubscribe
+  }, [])
+}
+```
+
+## 相關資源
+
+- [Schema 驗證](/docs/guides/schemas)
+- [Query Collection](/docs/collections/query-collection)
+- [Mutations](/docs/guides/mutations)

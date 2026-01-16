@@ -7,4 +7,323 @@ sidebar:
 
 # LocalStorage Collection
 
-存儲跨會話和標籤頁同步的小量本地狀態。
+LocalStorage Collection 使用瀏覽器的 LocalStorage 進行本地持久化儲存，實現跨會話和分頁的資料同步。
+
+## 概述
+
+LocalStorage Collection 將資料儲存在瀏覽器的 LocalStorage 中，讓資料在以下情況下都能保存：
+
+- 頁面重新整理後
+- 關閉並重新開啟瀏覽器
+- 在同一瀏覽器的不同分頁間共享
+
+## 主要特性
+
+- **持久化儲存**：資料永久保存在瀏覽器中
+- **跨分頁同步**：多個分頁間自動同步資料
+- **離線可用**：不需要網路連線
+- **簡單設定**：無需後台設定
+- **類型安全**：完整的 TypeScript 支援
+
+## 使用範例
+
+### 建立 LocalStorage Collection
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+import { localStorageCollectionOptions } from '@tanstack/react-db/collection-options'
+
+const userPreferencesCollection = createCollection(
+  localStorageCollectionOptions({
+    storageKey: 'user-preferences',
+    initialData: {
+      theme: 'light',
+      language: 'zh-TW',
+      fontSize: 16
+    },
+    primaryKey: 'id',
+  })
+)
+```
+
+### 基本使用
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function PreferencesPanel() {
+  const prefs = useLiveQuery(userPreferencesCollection.findOne())
+
+  const updateTheme = (theme: string) => {
+    userPreferencesCollection.mutate.update({
+      ...prefs,
+      theme
+    })
+  }
+
+  return (
+    <div>
+      <h2>偏好設定</h2>
+      <select
+        value={prefs?.theme || 'light'}
+        onChange={(e) => updateTheme(e.target.value)}
+      >
+        <option value="light">亮色主題</option>
+        <option value="dark">暗色主題</option>
+        <option value="auto">自動</option>
+      </select>
+
+      <label>
+        字體大小：
+        <input
+          type="number"
+          value={prefs?.fontSize || 16}
+          onChange={(e) =>
+            userPreferencesCollection.mutate.update({
+              ...prefs,
+              fontSize: parseInt(e.target.value)
+            })
+          }
+        />
+      </label>
+    </div>
+  )
+}
+```
+
+### 陣列資料範例
+
+```tsx
+const recentItemsCollection = createCollection(
+  localStorageCollectionOptions({
+    storageKey: 'recent-items',
+    initialData: [],
+    primaryKey: 'id',
+  })
+)
+
+function RecentItemsTracker() {
+  const recentItems = useLiveQuery(recentItemsCollection.findMany())
+
+  const trackItem = (item: { id: string; name: string }) => {
+    // 限制最多保留 10 筆記錄
+    const items = recentItems || []
+    const filtered = items.filter(i => i.id !== item.id)
+    const updated = [item, ...filtered].slice(0, 10)
+
+    recentItemsCollection.mutate.replace(updated)
+  }
+
+  return (
+    <div>
+      <h3>最近項目</h3>
+      <ul>
+        {recentItems?.map(item => (
+          <li key={item.id}>{item.name}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+```
+
+## 限制與注意事項
+
+### 容量限制
+
+瀏覽器的 LocalStorage 有容量限制（通常為 5-10 MB）：
+
+```tsx
+// 檢查剩餘空間
+function checkStorageSpace() {
+  const data = new Array(1000000).fill('x')
+  try {
+    localStorage.setItem('test', JSON.stringify(data))
+    localStorage.removeItem('test')
+    return true
+  } catch {
+    console.error('LocalStorage 空間不足')
+    return false
+  }
+}
+```
+
+### 僅支援字串
+
+LocalStorage 只能儲存字串，TanStack DB 會自動處理序列化：
+
+```tsx
+// 這些資料會自動被序列化/反序列化
+const collection = createCollection(
+  localStorageCollectionOptions({
+    storageKey: 'my-data',
+    initialData: {
+      date: new Date(),        // 會轉為 ISO 字串
+      nested: { a: 1 },        // 會被扁平化或序列化
+      array: [1, 2, 3]         // 會轉為 JSON 字串
+    },
+    primaryKey: 'id',
+  })
+)
+```
+
+### 同步機制
+
+LocalStorage 使用 `storage` 事件進行跨分頁同步：
+
+```tsx
+// 手動監聽變更（通常不需要）
+useEffect(() => {
+  const handleStorageChange = (e: StorageEvent) => {
+    if (e.key === 'user-preferences') {
+      console.log('偏好設定已變更')
+    }
+  }
+
+  window.addEventListener('storage', handleStorageChange)
+  return () => window.removeEventListener('storage', handleStorageChange)
+}, [])
+```
+
+## 與其他 Collection 比較
+
+| 特性 | LocalStorage | LocalOnly | IndexedDB |
+|------|--------------|-----------|-----------|
+| 持久化 | ✅ | ❌ | ✅ |
+| 跨分頁同步 | ✅ | ❌ | ✅ |
+| 容量限制 | ~5-10MB | 記憶體限制 | 數百 MB |
+| 效能 | 中等 | 最快 | 較慢 |
+| 非同步存取 | 否 | 是 | 是 |
+| 支援資料類型 | 字串 | 任何 | 任何 |
+
+## 進階使用
+
+### 結合 Schema 驗證
+
+```tsx
+import { z } from 'zod'
+
+const preferencesSchema = z.object({
+  theme: z.enum(['light', 'dark', 'auto']),
+  language: z.string().min(2).max(10),
+  fontSize: z.number().min(10).max(24)
+})
+
+const validatedCollection = createCollection(
+  localStorageCollectionOptions({
+    storageKey: 'user-prefs',
+    initialData: {
+      theme: 'light',
+      language: 'zh-TW',
+      fontSize: 16
+    },
+    primaryKey: 'id',
+    schema: preferencesSchema
+  })
+)
+```
+
+### 錯誤處理
+
+```tsx
+function SafeLocalStorage() {
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    try {
+      // 嘗試讀取資料
+      const data = userPreferencesCollection.findOne()
+    } catch (err) {
+      setError('無法存取 LocalStorage')
+      console.error(err)
+    }
+  }, [])
+
+  if (error) {
+    return <div>錯誤：{error}</div>
+  }
+
+  return <PreferencesPanel />
+}
+```
+
+### 清除資料
+
+```tsx
+function clearPreferences() {
+  // 方法一：使用 mutate
+  userPreferencesCollection.mutate.clear()
+
+  // 方法二：直接清除 LocalStorage
+  localStorage.removeItem('user-preferences')
+
+  // 方法三：重置為預設值
+  userPreferencesCollection.mutate.replace({
+    theme: 'light',
+    language: 'zh-TW',
+    fontSize: 16
+  })
+}
+```
+
+## 最佳實踐
+
+### 1. 使用描述性的 storage key
+
+```tsx
+// ❌ 不好：容易衝突
+localStorageCollectionOptions({
+  storageKey: 'data'
+})
+
+// ✅ 好：清晰且唯一
+localStorageCollectionOptions({
+  storageKey: 'myapp-user-preferences-v1'
+})
+```
+
+### 2. 處理版本升級
+
+```tsx
+const MIGRATIONS = {
+  1: (data: any) => ({
+    ...data,
+    theme: data.theme || 'light' // 新增欄位
+  }),
+  2: (data: any) => ({
+    ...data,
+    fontSize: data.fontSize || 16 // 新增欄位
+  })
+}
+
+function migrateData(data: any, version: number) {
+  for (let i = version; i < Object.keys(MIGRATIONS).length; i++) {
+    data = MIGRATIONS[i + 1](data)
+  }
+  return data
+}
+```
+
+### 3. 避免儲存敏感資料
+
+```tsx
+// ❌ 不要在 LocalStorage 儲存敏感資料
+const sensitiveCollection = createCollection(
+  localStorageCollectionOptions({
+    storageKey: 'auth',
+    initialData: {
+      password: 'secret123', // 危險！
+      token: 'jwt-token'     // 危險！
+    },
+    primaryKey: 'id',
+  })
+)
+
+// ✅ 敏感資料應該使用 httpOnly cookie
+```
+
+## 相關資源
+
+- [Schema 驗證](/docs/guides/schemas)
+- [LocalOnly Collection](/docs/collections/localonly-collection)
+- [Web Storage API](https://developer.mozilla.org/zh-TW/docs/Web/API/Web_Storage_API)

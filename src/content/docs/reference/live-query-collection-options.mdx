@@ -7,4 +7,437 @@ sidebar:
 
 # live query collection options
 
-`live query collection options` API 參考文檔準備中...
+`LiveQueryCollectionOptions` 是設定即時查詢 Collection 的選項物件，控制查詢行為、快取策略和即時更新機制。
+
+## 選項介面
+
+```tsx
+interface LiveQueryCollectionOptions<T> {
+  // 必填選項
+  primaryKey: string
+
+  // 可選選項
+  initialData?: T[]
+  schema?: ZodSchema<T>
+  query?: QueryFunction<T>
+  enabled?: boolean
+  staleTime?: number
+  gcTime?: number
+  refetchOnMount?: boolean | 'always'
+  refetchOnWindowFocus?: boolean
+  refetchOnReconnect?: boolean
+  retry?: number | boolean
+  retryDelay?: number | ((attemptIndex: number) => number)
+}
+```
+
+## 選項說明
+
+### `primaryKey: string` (必填)
+
+指定用作項目唯一識別的欄位名稱。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id'
+}
+```
+
+### `initialData?: T[]` (可選)
+
+提供 Collection 的初始資料。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  initialData: [
+    { id: '1', text: '載入中...', completed: false }
+  ]
+}
+```
+
+### `schema?: ZodSchema<T>` (可選)
+
+使用 Zod schema 進行資料驗證。
+
+```tsx
+import { z } from 'zod'
+
+const todoSchema = z.object({
+  id: z.string().uuid(),
+  text: z.string().min(1).max(500),
+  completed: z.boolean().default(false),
+  createdAt: z.string()
+})
+
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  schema: todoSchema
+}
+```
+
+### `query?: QueryFunction<T>` (可選)
+
+預設的查詢函式，用於從資料來源取得資料。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  query: async () => {
+    const response = await fetch('/api/todos')
+    if (!response.ok) {
+      throw new Error('無法載入待辦事項')
+    }
+    return response.json()
+  }
+}
+```
+
+### `enabled?: boolean` (可選)
+
+控制是否啟用即時查詢。設為 `false` 時，查詢不會自動執行（預設 `true`）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  enabled: false // 暫時停用
+}
+
+// 稍後可以動態啟用
+collection.setEnabled(true)
+```
+
+常見使用場景：
+
+```tsx
+// 等待使用者登入後才啟用
+const [isAuthenticated, setIsAuthenticated] = useState(false)
+
+const options = {
+  primaryKey: 'id',
+  enabled: isAuthenticated
+}
+
+// 等待必要資料就緒
+const options = {
+  primaryKey: 'id',
+  enabled: !!userId // 只有 userId 存在時才啟用
+}
+```
+
+### `staleTime?: number` (可選)
+
+資料被視為新鮮的時間（毫秒）。在這段時間內，查詢不會重新執行（預設 `0`）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  staleTime: 5000 // 5 秒內不重新查詢
+}
+
+// 常見設定
+const options = {
+  // 不重新整理（手動控制）
+  staleTime: Infinity,
+
+  // 30 秒內視為新鮮
+  staleTime: 30000,
+
+  // 立即過期
+  staleTime: 0
+}
+```
+
+### `gcTime?: number` (可選)
+
+未使用的查詢結果在被垃圾回收前保留的時間（毫秒，預設 `300000` 即 5 分鐘）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  gcTime: 60000 // 1 分鐘後清理
+}
+
+// 常見設定
+const options = {
+  // 立即清理
+  gcTime: 0,
+
+  // 保留 1 小時
+  gcTime: 3600000,
+
+  // 永不清理
+  gcTime: Infinity
+}
+```
+
+### `refetchOnMount?: boolean | 'always'` (可選)
+
+控制元件掛載時是否重新取得資料（預設 `true`）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  refetchOnMount: false // 掛載時不重新取得
+}
+
+// 或設為 'always' 總是重新取得
+const options = {
+  refetchOnMount: 'always'
+}
+```
+
+### `refetchOnWindowFocus?: boolean` (可選)
+
+控制視窗取得焦點時是否重新取得資料（預設 `true`）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  refetchOnWindowFocus: false // 視窗焦點變化時不重新取得
+}
+```
+
+### `refetchOnReconnect?: boolean` (可選)
+
+控制網路重新連線時是否重新取得資料（預設 `true`）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  refetchOnReconnect: true // 網路重連時重新取得
+}
+```
+
+### `retry?: number | boolean` (可選)
+
+失敗時的重試次數（預設 `3`）。設為 `false` 則不重試。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  retry: 1 // 只重試 1 次
+}
+
+// 常見設定
+const options = {
+  // 不重試
+  retry: false,
+
+  // 無限重試
+  retry: true,
+
+  // 重試 5 次
+  retry: 5
+}
+```
+
+### `retryDelay?: number | ((attemptIndex: number) => number)` (可選)
+
+重試之間的延遲時間（毫秒，預設使用指數退避演算法）。
+
+```tsx
+const options: LiveQueryCollectionOptions<Todo> = {
+  primaryKey: 'id',
+  retryDelay: 1000 // 固定 1 秒延遲
+}
+
+// 或使用動態延遲
+const options = {
+  retryDelay: (attemptIndex) => Math.min(1000 * 2 ** attemptIndex, 30000)
+}
+```
+
+## 使用範例
+
+### 基本設定
+
+```tsx
+const todosCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  query: async () => {
+    const response = await fetch('/api/todos')
+    return response.json()
+  }
+})
+```
+
+### 完整設定
+
+```tsx
+const todosCollection = createLiveQueryCollection({
+  // 必填
+  primaryKey: 'id',
+
+  // 資料來源
+  query: async () => {
+    const response = await fetch('/api/todos')
+    return response.json()
+  },
+
+  // 驗證
+  schema: todoSchema,
+
+  // 快取策略
+  staleTime: 5000,        // 5 秒內不重新查詢
+  gcTime: 60000,          // 1 分鐘後清理
+
+  // 重新取得行為
+  refetchOnMount: true,   // 掛載時重新取得
+  refetchOnWindowFocus: false, // 視窗焦點變化時不重新取得
+  refetchOnReconnect: true,    // 網路重連時重新取得
+
+  // 錯誤處理
+  retry: 3,               // 失敗時重試 3 次
+  retryDelay: 1000        // 每次延遲 1 秒
+})
+```
+
+### 條件式查詢
+
+```tsx
+function UserTodos({ userId }: { userId: string }) {
+  const [isAuthenticated, setIsAuthenticated] = useState(false)
+
+  const collection = createLiveQueryCollection({
+    primaryKey: 'id',
+    enabled: isAuthenticated && !!userId, // 只有登入且有 userId 時才啟用
+    query: async () => {
+      const response = await fetch(`/api/users/${userId}/todos`)
+      return response.json()
+    }
+  })
+
+  // ...
+}
+```
+
+### 動態更新選項
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  staleTime: 5000
+})
+
+// 更新 staleTime
+collection.setOptions({
+  staleTime: 10000
+})
+
+// 暫時停用
+collection.setEnabled(false)
+
+// 重新啟用
+collection.setEnabled(true)
+```
+
+## 最佳實踐
+
+### 1. 根據資料特性設定 staleTime
+
+```tsx
+// 變化頻繁的資料：較短的 staleTime
+const realtimeCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  staleTime: 1000 // 1 秒
+})
+
+// 變化較少的資料：較長的 staleTime
+const staticCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  staleTime: 300000 // 5 分鐘
+})
+
+// 幾乎不變的資料：極長的 staleTime
+const configCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  staleTime: Infinity // 永不自動重新整理
+})
+```
+
+### 2. 適當設定 gcTime
+
+```tsx
+// 可能會返回的資料：較長的 gcTime
+const userCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  gcTime: 300000 // 5 分鐘
+})
+
+// 一次性資料：較短的 gcTime
+const reportCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  gcTime: 10000 // 10 秒
+})
+```
+
+### 3. 控制重試行為
+
+```tsx
+// 關鍵資料：多重重試
+const criticalCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  retry: 5,
+  retryDelay: (attempt) => attempt * 1000
+})
+
+// 非關鍵資料：少許重試
+const optionalCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  retry: 1
+})
+```
+
+## 進階用法
+
+### 自訂查詢函式
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  query: async () => {
+    try {
+      const response = await fetch('/api/todos')
+      if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`)
+      }
+      const data = await response.json()
+
+      // 可以在這裡進行資料轉換
+      return data.map((item: any) => ({
+        ...item,
+        createdAt: new Date(item.created_at)
+      }))
+    } catch (error) {
+      console.error('查詢失敗：', error)
+      throw error
+    }
+  }
+})
+```
+
+### 依賴式查詢
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  query: async () => {
+    // 依賴其他 Collection 的資料
+    const user = usersCollection.findOne()
+
+    if (!user) {
+      return [] // 沒有使用者時回傳空陣列
+    }
+
+    const response = await fetch(`/api/users/${user.id}/todos`)
+    return response.json()
+  }
+})
+```
+
+## 相關資源
+
+- [createLiveQueryCollection](/docs/reference/create-live-query-collection)
+- [Live Queries](/docs/guides/live-queries)
+- [React Hooks](/docs/reference/react-hooks)

@@ -7,4 +7,405 @@ sidebar:
 
 # create transaction
 
-`create transaction` API 參考文檔準備中...
+`createTransaction` 函式用於建立交易，確保多個資料操作作為一個原子單元執行——要么全部成功，要么全部失敗。
+
+## 函式簽章
+
+```tsx
+import { createTransaction } from '@tanstack/react-db'
+
+function createTransaction<T>(
+  fn: (tx: Transaction) => Promise<T>
+): Promise<T>
+```
+
+## 參數
+
+### `fn: (tx: Transaction) => Promise<T>`
+
+交易函式，接收一個 `Transaction` 物件並執行多個操作。
+
+```tsx
+const result = await createTransaction(async (tx) => {
+  // 在這裡執行多個操作
+  const user = await tx.insert(usersCollection, newUser)
+  const profile = await tx.insert(profilesCollection, newProfile)
+  return { user, profile }
+})
+```
+
+## Transaction 物件
+
+Transaction 物件提供以下方法：
+
+| 方法 | 說明 |
+|------|------|
+| `insert(collection, item)` | 在交易中新增項目 |
+| `update(collection, item)` | 在交易中更新項目 |
+| `delete(collection, id)` | 在交易中刪除項目 |
+| `query(collection, options)` | 在交易中查詢資料 |
+
+## 使用範例
+
+### 基本交易
+
+```tsx
+import { createTransaction } from '@tanstack/react-db'
+
+async function createUserWithProfile(userData: UserData, profileData: ProfileData) {
+  return await createTransaction(async (tx) => {
+    // 1. 新增使用者
+    const user = await tx.insert(usersCollection, {
+      id: crypto.randomUUID(),
+      ...userData
+    })
+
+    // 2. 新增使用者資料（關聯到使用者）
+    const profile = await tx.insert(profilesCollection, {
+      id: crypto.randomUUID(),
+      userId: user.id,
+      ...profileData
+    })
+
+    return { user, profile }
+  })
+}
+
+// 使用
+const result = await createUserWithProfile(
+  { name: '張三', email: 'zhangsan@example.com' },
+  { bio: '軟體工程師' }
+)
+```
+
+### 錯誤與回滾
+
+如果交易中的任何操作失敗，所有操作都會回滾：
+
+```tsx
+async function transferFunds(fromId: string, toId: string, amount: number) {
+  return await createTransaction(async (tx) => {
+    // 從轉出帳戶扣款
+    const fromAccount = await tx.query(accountsCollection, {
+      where: { id: fromId }
+    })
+
+    if (fromAccount.balance < amount) {
+      throw new Error('餘額不足')
+    }
+
+    await tx.update(accountsCollection, {
+      ...fromAccount,
+      balance: fromAccount.balance - amount
+    })
+
+    // 如果這裡失敗，上面的扣款會自動回滾
+    const toAccount = await tx.query(accountsCollection, {
+      where: { id: toId }
+    })
+
+    await tx.update(accountsCollection, {
+      ...toAccount,
+      balance: toAccount.balance + amount
+    })
+
+    return { success: true }
+  })
+}
+```
+
+### 多個 Collection 操作
+
+```tsx
+async function createOrderWithItems(orderData: OrderData, items: OrderItem[]) {
+  return await createTransaction(async (tx) => {
+    // 1. 新增訂單
+    const order = await tx.insert(ordersCollection, {
+      id: crypto.randomUUID(),
+      ...orderData
+    })
+
+    // 2. 新增訂單項目
+    const orderItems = await Promise.all(
+      items.map(item =>
+        tx.insert(orderItemsCollection, {
+          ...item,
+          orderId: order.id
+        })
+      )
+    )
+
+    // 3. 更新庫存
+    for (const item of items) {
+      const product = await tx.query(productsCollection, {
+        where: { id: item.productId }
+      })
+
+      if (product.stock < item.quantity) {
+        throw new Error(`產品 ${product.name} 庫存不足`)
+      }
+
+      await tx.update(productsCollection, {
+        ...product,
+        stock: product.stock - item.quantity
+      })
+    }
+
+    return { order, orderItems }
+  })
+}
+```
+
+### 條件式操作
+
+```tsx
+async function upsertUser(userData: UserData) {
+  return await createTransaction(async (tx) => {
+    // 嘗試查詢現有使用者
+    const existing = await tx.query(usersCollection, {
+      where: { email: userData.email }
+    })
+
+    if (existing) {
+      // 使用者存在，更新
+      return await tx.update(usersCollection, {
+        ...existing,
+        ...userData
+      })
+    } else {
+      // 使用者不存在，新增
+      return await tx.insert(usersCollection, {
+        id: crypto.randomUUID(),
+        ...userData
+      })
+    }
+  })
+}
+```
+
+## 交易狀態
+
+### 檢查交易狀態
+
+```tsx
+import { useTransaction } from '@tanstack/react-db'
+
+function OrderForm() {
+  const { execute, isPending, error } = useTransaction(
+    async (tx) => {
+      // 交易操作
+    }
+  )
+
+  return (
+    <div>
+      <button onClick={execute} disabled={isPending}>
+        {isPending ? '處理中...' : '建立訂單'}
+      </button>
+
+      {error && (
+        <div className="error">
+          交易失敗：{error.message}
+        </div>
+      )}
+    </div>
+  )
+}
+```
+
+## 進階使用
+
+### 巢狀交易
+
+```tsx
+async function createComplexOrder() {
+  return await createTransaction(async (tx) => {
+    // 外層交易
+    const order = await tx.insert(ordersCollection, orderData)
+
+    // 內層交易（會合併到外層）
+    const items = await createTransaction(async (innerTx) => {
+      return Promise.all(
+        itemsData.map(item =>
+          innerTx.insert(orderItemsCollection, item)
+        )
+      )
+    })
+
+    return { order, items }
+  })
+}
+```
+
+### 交易後操作
+
+```tsx
+async function createUserAndSendEmail(userData: UserData) {
+  // 交易：建立使用者
+  const user = await createTransaction(async (tx) => {
+    return await tx.insert(usersCollection, userData)
+  })
+
+  // 交易完成後：發送 email（不在交易中）
+  if (user) {
+    await sendWelcomeEmail(user.email)
+  }
+
+  return user
+}
+```
+
+### 樂觀更新結合交易
+
+```tsx
+import { createOptimisticAction } from '@tanstack/react-db'
+
+const createOrderOptimistic = createOptimisticAction({
+  actionFn: async (orderData: OrderData) => {
+    return await createTransaction(async (tx) => {
+      const order = await tx.insert(ordersCollection, orderData)
+      const items = await Promise.all(
+        orderData.items.map(item =>
+          tx.insert(orderItemsCollection, {
+            ...item,
+            orderId: order.id
+          })
+        )
+      )
+      return { order, items }
+    })
+  },
+  optimisticUpdate: (orderData) => ({
+    collection: ordersCollection,
+    operation: 'insert',
+    item: {
+      id: `temp-${Date.now()}`,
+      ...orderData,
+      status: 'pending'
+    }
+  }),
+  onSuccess: (result) => {
+    toast.success('訂單建立成功！')
+  },
+  onError: (error) => {
+    toast.error(`訂單建立失敗：${error.message}`)
+  }
+})
+```
+
+## 錯誤處理
+
+### 自訂錯誤處理
+
+```tsx
+async function safeTransfer(fromId: string, toId: string, amount: number) {
+  try {
+    return await createTransaction(async (tx) => {
+      // 交易操作
+    })
+  } catch (error) {
+    if (error.message.includes('餘額不足')) {
+      throw new Error('轉帳失敗：帳戶餘額不足')
+    } else if (error.message.includes('帳戶不存在')) {
+      throw new Error('轉帳失敗：找不到指定帳戶')
+    } else {
+      throw new Error('轉帳失敗：系統錯誤，請稍後再試')
+    }
+  }
+}
+```
+
+### 交易逾時
+
+```tsx
+async function createOrderWithTimeout(orderData: OrderData) {
+  return await Promise.race([
+    createTransaction(async (tx) => {
+      // 交易操作
+    }),
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error('交易逾時')), 5000)
+    )
+  ])
+}
+```
+
+## 限制與注意事項
+
+### 交易範圍
+
+```tsx
+// ✅ 在交易中操作多個相關 Collection
+await createTransaction(async (tx) => {
+  await tx.insert(usersCollection, userData)
+  await tx.insert(profilesCollection, profileData)
+})
+
+// ❌ 不建議：在交易中執行不相關操作
+await createTransaction(async (tx) => {
+  await tx.insert(usersCollection, userData)
+  await fetch('https://api.example.com/log') // 不應該在交易中
+})
+```
+
+### Collection 依賴
+
+```tsx
+// 確保所有 Collection 已正確設定
+const usersCollection = createCollection({
+  primaryKey: 'id'
+})
+
+const profilesCollection = createCollection({
+  primaryKey: 'id'
+})
+
+// 現在可以在交易中使用
+await createTransaction(async (tx) => {
+  await tx.insert(usersCollection, userData)
+  await tx.insert(profilesCollection, profileData)
+})
+```
+
+## 效能考量
+
+### 減少交易範圍
+
+```tsx
+// ❌ 不好：交易包含不必要的操作
+await createTransaction(async (tx) => {
+  await tx.insert(usersCollection, userData)
+  await tx.insert(profilesCollection, profileData)
+  console.log('記錄日誌') // 不需要放在交易中
+  await analytics.track('user_created') // 不需要放在交易中
+})
+
+// ✅ 好：只交易必要的操作
+await createTransaction(async (tx) => {
+  await tx.insert(usersCollection, userData)
+  await tx.insert(profilesCollection, profileData)
+})
+
+// 交易完成後執行其他操作
+console.log('記錄日誌')
+await analytics.track('user_created')
+```
+
+### 批次操作
+
+```tsx
+// ✅ 好：使用批次操作
+await createTransaction(async (tx) => {
+  await Promise.all([
+    tx.insert(usersCollection, user1),
+    tx.insert(usersCollection, user2),
+    tx.insert(usersCollection, user3)
+  ])
+})
+```
+
+## 相關資源
+
+- [Mutations](/docs/guides/mutations)
+- [Error Handling](/docs/guides/error-handling)
+- [Optimistic Updates](/docs/guides/mutations#optimistic-updates)

@@ -7,10 +7,177 @@ sidebar:
 
 # Electric Collection
 
-使用 ElectricSQL 從 Postgres 進行實時數據同步。
+Electric Collection 使用 ElectricSQL 從 Postgres 進行即時資料同步。
+
+## 概述
+
+ElectricSQL 是一個即時同步系統，能夠將 Postgres 資料庫的變更自動同步到本機。這讓您可以在本地處理資料，享受極快的響應速度，同時保持與伺服器的資料一致性。
+
+## 主要特性
+
+- **即時同步**：Postgres 資料變更會自動推送到客戶端
+- **離線優先**：本機資料可在離線狀態下使用
+- **衝突解決**：自動處理資料衝突
+- **類型安全**：完整的 TypeScript 支援
+- **反應式查詢**：資料變更時自動更新查詢結果
 
 ## 安裝
 
 ```bash
-npm install @tanstack/electric-db-collection
+npm install @tanstack/electric-db-collection electric-sql
 ```
+
+## 設定
+
+### 1. 建立 ElectricSQL 應用程式
+
+首先，您需要建立一個 ElectricSQL 客戶端：
+
+```tsx
+import { Electric, electrify } from 'electric-sql'
+import { createLibsqlClient } from 'electric-sql/libsql'
+import { schema } from './generated/schema'
+
+const electric = await electrify(
+  createLibsqlClient(':memory:'),
+  schema,
+  {
+    auth: {
+      token: 'your-auth-token'
+    }
+  }
+)
+```
+
+### 2. 建立 Electric Collection
+
+使用 TanStack DB 建立 Electric Collection：
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+import { electricCollectionOptions } from '@tanstack/electric-db-collection'
+
+const todosCollection = createCollection(
+  electricCollectionOptions({
+    electric,
+    table: 'todos',
+    primaryKey: 'id',
+  })
+)
+```
+
+## 使用範例
+
+### 基本查詢
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoList() {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { completed: false }
+    })
+  )
+
+  return (
+    <ul>
+      {todos.map(todo => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 即時更新
+
+```tsx
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault()
+    await todosCollection.mutate.insert({
+      id: crypto.randomUUID(),
+      text,
+      completed: false,
+      createdAt: new Date().toISOString()
+    })
+    setText('')
+  }
+
+  return (
+    <form onSubmit={handleSubmit}>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="新增待辦事項"
+      />
+      <button type="submit">新增</button>
+    </form>
+  )
+}
+```
+
+## 資料同步
+
+ElectricSQL 會自動同步以下變更：
+
+- **INSERT**：新增的記錄會立即同步
+- **UPDATE**：更新的記錄會即時反映
+- **DELETE**：刪除的記錄會自動移除
+
+您不需要手動重新整理查詢，Electric Collection 會自動處理所有同步邏輯。
+
+## 與 Postgres 整合
+
+### 設定 Postgres
+
+確保您的 Postgres 資料庫已啟用邏輯複製：
+
+```sql
+ALTER DATABASE your_database SET wal_level = 'logical';
+```
+
+### 使用遷移
+
+ElectricSQL 會根據您的資料表結構自動生成遷移：
+
+```bash
+npx electric-sql generate
+```
+
+## 限制與注意事項
+
+1. **Postgres 依賴**：ElectricSQL 需要 Postgres 資料庫
+2. **網路連線**：初始同步需要網路連線
+3. **資料量限制**：大量資料同步可能影響效能
+4. **複雜查詢**：某些複雜的 SQL 查詢可能無法完全同步
+
+## 進階設定
+
+### 自訂同步範圍
+
+```tsx
+const todosCollection = createCollection(
+  electricCollectionOptions({
+    electric,
+    table: 'todos',
+    primaryKey: 'id',
+    where: {
+      user_id: currentUserId // 只同步當前使用者的資料
+    }
+  })
+)
+```
+
+### 衝突處理
+
+ElectricSQL 使用最後寫入優先（Last-Write-Wins）策略解決衝突。您可以在伺服器端設定自訂的衝突解決邏輯。
+
+## 相關資源
+
+- [ElectricSQL 官方文件](https://electric-sql.com/)
+- [TanStack DB GitHub](https://github.com/TanStack/db/)
+- [Schema 驗證](/docs/guides/schemas)

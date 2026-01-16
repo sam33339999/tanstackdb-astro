@@ -7,4 +7,388 @@ sidebar:
 
 # create live query collection
 
-`create live query collection` API 參考文檔準備中...
+`createLiveQueryCollection` 函式用於建立一個支援即時查詢的 Collection，能夠自動追蹤資料變更並更新查詢結果。
+
+## 函式簽章
+
+```tsx
+import { createLiveQueryCollection } from '@tanstack/react-db'
+
+function createLiveQueryCollection<T>(
+  options: LiveQueryCollectionOptions<T>
+): LiveQueryCollection<T>
+```
+
+## 參數
+
+### `options: LiveQueryCollectionOptions<T>`
+
+即時查詢 Collection 的設定選項。
+
+| 屬性 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| `primaryKey` | `string` | ✅ | 用作唯一識別的欄位名稱 |
+| `initialData` | `T[]` | ❌ | 初始資料 |
+| `schema` | `ZodSchema` | ❌ | 用於驗證的 Zod schema |
+| `query` | `QueryFunction` | ❌ | 預設查詢函式 |
+| `enabled` | `boolean` | ❌ | 是否啟用即時查詢（預設 `true`） |
+| `staleTime` | `number` | ❌ | 資料視為過期的時間（毫秒） |
+| `gcTime` | `number` | ❌ | 未使用查詢被垃圾回收的時間（毫秒） |
+
+### `initialData: T[]` (可選)
+
+提供 Collection 的初始資料。
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  initialData: [
+    { id: '1', text: '完成文件', completed: false }
+  ]
+})
+```
+
+### `query: QueryFunction` (可選)
+
+預設的查詢函式，用於從資料來源取得資料。
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  query: async () => {
+    const response = await fetch('/api/todos')
+    return response.json()
+  }
+})
+```
+
+### `enabled: boolean` (可選)
+
+控制是否啟用即時查詢。設為 `false` 時，查詢不會自動執行。
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  enabled: false // 暫時停用
+})
+
+// 稍後啟用
+collection.setEnabled(true)
+```
+
+### `staleTime: number` (可選)
+
+資料被視為新鮮的時間（毫秒）。在這段時間內，查詢不會重新執行。
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  staleTime: 5000 // 5 秒內不重新查詢
+})
+```
+
+### `gcTime: number` (可選)
+
+未使用的查詢結果在被垃圾回收前保留的時間（預設 5 分鐘）。
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  gcTime: 60000 // 1 分鐘後清理
+})
+```
+
+## 回傳值
+
+回傳一個 `LiveQueryCollection<T>` 物件，繼承自 `Collection<T>` 並添加以下方法：
+
+### 額外方法
+
+| 方法 | 說明 |
+|------|------|
+| `query(options)` | 建立即時查詢 |
+| `setEnabled(boolean)` | 啟用/停用 Collection |
+| `invalidate()` | 將所有查詢標記為過期 |
+| `refetch()` | 重新執行所有查詢 |
+| `setQueryData(data)` | 手動設定查詢資料 |
+
+## 使用範例
+
+### 基本 Live Query Collection
+
+```tsx
+import { createLiveQueryCollection } from '@tanstack/react-db'
+import { useLiveQuery } from '@tanstack/react-db'
+
+const todosCollection = createLiveQueryCollection({
+  primaryKey: 'id',
+  query: async () => {
+    const response = await fetch('/api/todos')
+    return response.json()
+  }
+})
+
+function TodoList() {
+  const todos = useLiveQuery(
+    todosCollection.query()
+  )
+
+  return (
+    <ul>
+      {todos?.map(todo => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 使用初始資料
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  initialData: [
+    { id: '1', text: '載入中...', completed: false }
+  ],
+  query: async () => {
+    const response = await fetch('/api/todos')
+    return response.json()
+  }
+})
+```
+
+### 帶篩選的查詢
+
+```tsx
+function ActiveTodos() {
+  const activeTodos = useLiveQuery(
+    todosCollection.query({
+      where: { completed: false }
+    })
+  )
+
+  return (
+    <div>
+      <h2>進行中</h2>
+      <ul>
+        {activeTodos?.map(todo => (
+          <li key={todo.id}>{todo.text}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+```
+
+### 手動重新整理
+
+```tsx
+function RefreshButton() {
+  const handleRefresh = () => {
+    todosCollection.refetch()
+  }
+
+  return (
+    <button onClick={handleRefresh}>
+      重新整理
+    </button>
+  )
+}
+```
+
+## 即時更新
+
+當資料變更時，所有相關查詢會自動更新：
+
+```tsx
+function TodoApp() {
+  const todos = useLiveQuery(todosCollection.query())
+
+  const addTodo = async () => {
+    await todosCollection.mutate.insert({
+      id: crypto.randomUUID(),
+      text: '新待辦事項',
+      completed: false
+    })
+    // todos 會自動更新！
+  }
+
+  return (
+    <div>
+      <button onClick={addTodo}>新增</button>
+      <ul>
+        {todos?.map(todo => (
+          <li key={todo.id}>{todo.text}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+```
+
+## 進階使用
+
+### 條件式查詢
+
+```tsx
+function UserTodos({ userId }: { userId: string }) {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { userId }
+    }),
+    // 只有當 userId 存在時才執行查詢
+    !!userId
+  )
+
+  if (!userId) return <div>請選擇使用者</div>
+
+  return <TodoList todos={todos} />
+}
+```
+
+### 依賴查詢
+
+```tsx
+function TodoWithDetails({ todoId }: { todoId: string }) {
+  // 查詢待辦事項
+  const todo = useLiveQuery(
+    todosCollection.query({
+      where: { id: todoId }
+    })
+  )
+
+  // 查詢相關評論（依賴 todo）
+  const comments = useLiveQuery(
+    commentsCollection.query({
+      where: { todoId }
+    }),
+    // 只有當 todo 存在時才查詢評論
+    !!todo
+  )
+
+  return (
+    <div>
+      <h2>{todo?.text}</h2>
+      <Comments comments={comments} />
+    </div>
+  )
+}
+```
+
+### 錯誤處理
+
+```tsx
+function TodoList() {
+  const { data, error, isLoading } = useLiveQuery(
+    todosCollection.query()
+  )
+
+  if (isLoading) return <div>載入中...</div>
+  if (error) return <div>錯誤：{error.message}</div>
+
+  return (
+    <ul>
+      {data?.map(todo => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 手動設定資料
+
+```tsx
+// 立即更新查詢結果，無需等待網路
+todosCollection.setQueryData([
+  { id: '1', text: '立即顯示', completed: false }
+])
+
+// 標記查詢為過期，觸發重新查詢
+todosCollection.invalidate()
+```
+
+## 與 TanStack Query 整合
+
+Live Query Collection 與 TanStack Query 深度整合：
+
+```tsx
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+
+const queryClient = new QueryClient()
+
+function App() {
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TodoApp />
+    </QueryClientProvider>
+  )
+}
+```
+
+## 效能最佳化
+
+### 選擇性重新整理
+
+```tsx
+const collection = createLiveQueryCollection({
+  primaryKey: 'id',
+  staleTime: 10000 // 10 秒內不重新查詢
+})
+
+// 手動控制何時重新整理
+const forceRefresh = () => {
+  collection.invalidate()
+}
+```
+
+### 查詢去重
+
+相同的查詢會自動去重，避免重複請求：
+
+```tsx
+// 即使多個元件使用相同的查詢，只會執行一次請求
+function ComponentA() {
+  const data = useLiveQuery(todosCollection.query())
+}
+
+function ComponentB() {
+  const data = useLiveQuery(todosCollection.query()) // 使用相同的快取
+}
+```
+
+## 注意事項
+
+### 記憶體洩漏風險
+
+確保在元件卸載時取消訂閱：
+
+```tsx
+useEffect(() => {
+  const unsubscribe = todosCollection.subscribe({
+    onUpdate: (item) => console.log('更新：', item)
+  })
+
+  return () => unsubscribe()
+}, [])
+```
+
+### 查詢鍵穩定性
+
+使用穩定的查詢鍵以避免不必要的重新查詢：
+
+```tsx
+// ❌ 不好：每次渲染都會建立新的查詢
+useLiveQuery(todosCollection.query({ where: { id: generateId() } }))
+
+// ✅ 好：穩定的查詢鍵
+const [selectedId] = useState('1')
+useLiveQuery(todosCollection.query({ where: { id: selectedId } }))
+```
+
+## 相關資源
+
+- [Live Queries](/docs/guides/live-queries)
+- [React Hooks](/docs/reference/react-hooks)
+- [Mutations](/docs/guides/mutations)

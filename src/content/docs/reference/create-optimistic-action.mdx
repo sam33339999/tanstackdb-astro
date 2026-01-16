@@ -7,4 +7,451 @@ sidebar:
 
 # create optimistic action
 
-`create optimistic action` API 參考文檔準備中...
+`createOptimisticAction` 函式用於建立樂觀更新的動作，讓使用者在等待伺服器回應時就能看到即時的 UI 更新。
+
+## 函式簽章
+
+```tsx
+import { createOptimisticAction } from '@tanstack/react-db'
+
+function createOptimisticAction<TInput, TOutput>(
+  config: OptimisticActionConfig<TInput, TOutput>
+): OptimisticAction<TInput, TOutput>
+```
+
+## 參數
+
+### `config: OptimisticActionConfig<TInput, TOutput>`
+
+樂觀動作的設定物件。
+
+| 屬性 | 類型 | 必填 | 說明 |
+|------|------|------|------|
+| `actionFn` | `(input: TInput) => Promise<TOutput>` | ✅ | 實際執行的非同步函式 |
+| `optimisticUpdate` | `(input: TInput) => OptimisticUpdate` | ✅ | 樂觀更新函式 |
+| `onSuccess` | `(output: TOutput) => void` | ❌ | 成功時的回呼函式 |
+| `onError` | `(error: Error) => void` | ❌ | 錯誤時的回呼函式 |
+| `onSettled` | `() => void` | ❌ | 完成時的回呼函式 |
+
+### `actionFn: (input: TInput) => Promise<TOutput>`
+
+實際執行的非同步函式，通常是 API 呼叫。
+
+```tsx
+const action = createOptimisticAction({
+  actionFn: async (todo: Todo) => {
+    const response = await fetch('/api/todos', {
+      method: 'POST',
+      body: JSON.stringify(todo)
+    })
+    return response.json()
+  }
+})
+```
+
+### `optimisticUpdate: (input: TInput) => OptimisticUpdate`
+
+樂觀更新函式，定義在執行動作前如何更新 UI。
+
+```tsx
+const action = createOptimisticAction({
+  actionFn: async (todo: Todo) => { /* ... */ },
+  optimisticUpdate: (todo) => ({
+    collection: todosCollection,
+    operation: 'insert',
+    item: todo
+  })
+})
+```
+
+### `onSuccess: (output: TOutput) => void` (可選)
+
+動作成功後執行的回呼函式。
+
+```tsx
+const action = createOptimisticAction({
+  actionFn: async (todo) => { /* ... */ },
+  optimisticUpdate: (todo) => ({ /* ... */ }),
+  onSuccess: (result) => {
+    toast.success('待辦事項已新增！')
+  }
+})
+```
+
+### `onError: (error: Error) => void` (可選)
+
+動作失敗時執行的回呼函式。
+
+```tsx
+const action = createOptimisticAction({
+  actionFn: async (todo) => { /* ... */ },
+  optimisticUpdate: (todo) => ({ /* ... */ }),
+  onError: (error) => {
+    toast.error('新增失敗，請重試')
+  }
+})
+```
+
+### `onSettled: () => void` (可選)
+
+動作完成後（成功或失敗）執行的回呼函式。
+
+```tsx
+const action = createOptimisticAction({
+  actionFn: async (todo) => { /* ... */ },
+  optimisticUpdate: (todo) => ({ /* ... */ }),
+  onSettled: () => {
+    console.log('動作已完成')
+  }
+})
+```
+
+## 回傳值
+
+回傳一個 `OptimisticAction<TInput, TOutput>` 物件，包含以下方法：
+
+| 方法 | 說明 |
+|------|------|
+| `mutate(input)` | 執行樂觀動作 |
+| `mutateAsync(input)` | 執行並回傳 Promise |
+| `reset()` | 重置狀態 |
+
+## 使用範例
+
+### 基本樂觀更新
+
+```tsx
+import { createOptimisticAction } from '@tanstack/react-db'
+
+const addTodoOptimistic = createOptimisticAction({
+  actionFn: async (todo: Todo) => {
+    const response = await fetch('/api/todos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(todo)
+    })
+    return response.json()
+  },
+  optimisticUpdate: (todo) => ({
+    collection: todosCollection,
+    operation: 'insert',
+    item: { ...todo, id: crypto.randomUUID() }
+  })
+})
+
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const handleAdd = () => {
+    const newTodo = {
+      text,
+      completed: false,
+      createdAt: new Date().toISOString()
+    }
+    addTodoOptimistic.mutate(newTodo)
+    setText('')
+  }
+
+  return (
+    <div>
+      <input value={text} onChange={(e) => setText(e.target.value)} />
+      <button onClick={handleAdd}>新增</button>
+    </div>
+  )
+}
+```
+
+### 更新操作
+
+```tsx
+const updateTodoOptimistic = createOptimisticAction({
+  actionFn: async ({ id, ...updates }: Todo) => {
+    const response = await fetch(`/api/todos/${id}`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(updates)
+    })
+    return response.json()
+  },
+  optimisticUpdate: ({ id, ...updates }) => ({
+    collection: todosCollection,
+    operation: 'update',
+    id,
+    updates
+  })
+})
+
+function TodoItem({ todo }: { todo: Todo }) {
+  const handleToggle = () => {
+    updateTodoOptimistic.mutate({
+      id: todo.id,
+      completed: !todo.completed
+    })
+  }
+
+  return (
+    <li>
+      <input
+        type="checkbox"
+        checked={todo.completed}
+        onChange={handleToggle}
+      />
+      {todo.text}
+    </li>
+  )
+}
+```
+
+### 刪除操作
+
+```tsx
+const deleteTodoOptimistic = createOptimisticAction({
+  actionFn: async (id: string) => {
+    await fetch(`/api/todos/${id}`, { method: 'DELETE' })
+    return id
+  },
+  optimisticUpdate: (id) => ({
+    collection: todosCollection,
+    operation: 'delete',
+    id
+  })
+})
+
+function TodoItem({ todo }: { todo: Todo }) {
+  const handleDelete = () => {
+    deleteTodoOptimistic.mutate(todo.id)
+  }
+
+  return (
+    <li>
+      {todo.text}
+      <button onClick={handleDelete}>刪除</button>
+    </li>
+  )
+}
+```
+
+## 樂觀更新類型
+
+### Insert 操作
+
+```tsx
+optimisticUpdate: (newTodo) => ({
+  collection: todosCollection,
+  operation: 'insert',
+  item: newTodo
+})
+```
+
+### Update 操作
+
+```tsx
+optimisticUpdate: ({ id, ...updates }) => ({
+  collection: todosCollection,
+  operation: 'update',
+  id,
+  updates
+})
+```
+
+### Delete 操作
+
+```tsx
+optimisticUpdate: (id) => ({
+  collection: todosCollection,
+  operation: 'delete',
+  id
+})
+```
+
+### Replace 操作
+
+```tsx
+optimisticUpdate: (items) => ({
+  collection: todosCollection,
+  operation: 'replace',
+  items
+})
+```
+
+## 處理狀態
+
+### 使用回呼函式
+
+```tsx
+const addTodo = createOptimisticAction({
+  actionFn: async (todo) => { /* ... */ },
+  optimisticUpdate: (todo) => ({ /* ... */ }),
+  onSuccess: (result) => {
+    console.log('成功：', result)
+    toast.success('新增成功')
+  },
+  onError: (error) => {
+    console.error('錯誤：', error)
+    toast.error('新增失敗')
+  },
+  onSettled: () => {
+    console.log('完成')
+  }
+})
+```
+
+### 使用 Hook
+
+```tsx
+import { useOptimisticAction } from '@tanstack/react-db'
+
+function TodoForm() {
+  const addTodo = useOptimisticAction(addTodoOptimistic)
+
+  return (
+    <div>
+      <button
+        onClick={() => addTodo.mutate({ text: '新項目' })}
+        disabled={addTodo.isPending}
+      >
+        {addTodo.isPending ? '新增中...' : '新增'}
+      </button>
+
+      {addTodo.error && (
+        <div>錯�：{addTodo.error.message}</div>
+      )}
+    </div>
+  )
+}
+```
+
+## 錯誤處理與回滾
+
+當動作失敗時，樂觀更新會自動回滾：
+
+```tsx
+const addTodo = createOptimisticAction({
+  actionFn: async (todo) => {
+    const response = await fetch('/api/todos', {
+      method: 'POST',
+      body: JSON.stringify(todo)
+    })
+
+    if (!response.ok) {
+      throw new Error('新增失敗')
+    }
+
+    return response.json()
+  },
+  optimisticUpdate: (todo) => ({
+    collection: todosCollection,
+    operation: 'insert',
+    item: todo
+  }),
+  onError: (error) => {
+    // 樂觀更新已自動回滾
+    toast.error(`錯誤：${error.message}`)
+  }
+})
+```
+
+## 進階使用
+
+### 多重操作
+
+```tsx
+const addTodoWithLog = createOptimisticAction({
+  actionFn: async (todo: Todo) => {
+    const response = await fetch('/api/todos', {
+      method: 'POST',
+      body: JSON.stringify(todo)
+    })
+    return response.json()
+  },
+  optimisticUpdate: (todo) => [
+    // 在 todos collection 新增
+    {
+      collection: todosCollection,
+      operation: 'insert',
+      item: todo
+    },
+    // 在 activity log 新增記錄
+    {
+      collection: activityLogCollection,
+      operation: 'insert',
+      item: {
+        id: crypto.randomUUID(),
+        action: 'add_todo',
+        timestamp: new Date().toISOString()
+      }
+    }
+  ]
+})
+```
+
+### 條件式樂觀更新
+
+```tsx
+const addTodo = createOptimisticAction({
+  actionFn: async (todo) => { /* ... */ },
+  optimisticUpdate: (todo) => ({
+    collection: todosCollection,
+    operation: 'insert',
+    item: todo,
+    // 只在特定條件下執行樂觀更新
+    condition: todo.text.trim().length > 0
+  }))
+})
+```
+
+### 自訂 ID 產生
+
+```tsx
+const addTodo = createOptimisticAction({
+  actionFn: async (todo) => {
+    const response = await fetch('/api/todos', {
+      method: 'POST',
+      body: JSON.stringify(todo)
+    })
+    return response.json()
+  },
+  optimisticUpdate: (todo) => ({
+    collection: todosCollection,
+    operation: 'insert',
+    item: {
+      ...todo,
+      id: `temp-${Date.now()}`, // 臨時 ID
+      _optimistic: true // 標記為樂觀更新
+    }
+  }),
+  onSuccess: (serverTodo) => {
+    // 伺服器回應後，用真實 ID 替換臨時 ID
+    todosCollection.mutate.update({
+      id: `temp-${Date.now()}`,
+      _optimistic: false,
+      id: serverTodo.id
+    })
+  }
+})
+```
+
+## 注意事項
+
+### 樂觀更新的限制
+
+1. **ID 衝突**：確保樂觀更新使用的臨時 ID 不會與伺服器產生的 ID 衝突
+2. **驗證邏輯**：樂觀更新會跳過 schema 驗證
+3. **回滾延遲**：網路慢的時候，使用者可能會看到樂觀更新後的回滾
+
+### 避免過度使用
+
+```tsx
+// ✅ 適合：對使用者體驗影響明顯的操作
+addTodoOptimistic.mutate(newTodo)
+deleteTodoOptimistic.mutate(id)
+
+// ❌ 不適合：背景或低頻操作
+updateLastSeenOptimistic.mutate(timestamp)
+```
+
+## 相關資源
+
+- [Mutations](/docs/guides/mutations)
+- [Error Handling](/docs/guides/error-handling)
+- [Live Queries](/docs/guides/live-queries)

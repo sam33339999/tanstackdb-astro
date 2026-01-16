@@ -7,4 +7,433 @@ sidebar:
 
 # TrailBase Collection
 
-使用 TrailBase 的自託管後端進行實時同步。
+TrailBase Collection 使用 TrailBase 的自託管後台進行即時同步。
+
+## 概述
+
+TrailBase 是一個開源自託管平台，提供即時資料同步、認證和資料庫功能。它讓您可以完全控制資料，同時享受現代化應用程式的功能。
+
+## 主要特性
+
+- **自託管**：完全控制您的資料和基礎設施
+- **即時同步**：基於 PostgreSQL 的即時資料同步
+- **內建認證**：整合的使用者認證系統
+- **開放原始碼**：完全開放且可自訂
+- **高效能**：使用 Rust 建構，效能優異
+- **類型安全**：完整的 TypeScript 支援
+
+## 安裝
+
+```bash
+npm install @tanstack/trailbase-db-collection
+```
+
+## 設定
+
+### 1. 安裝 TrailBase
+
+首先，您需要安裝並設定 TrailBase 伺服器：
+
+```bash
+# 下載並執行 TrailBase
+curl -sSL https://trailbase.io/install.sh | sh
+trailbase start
+```
+
+### 2. 建立資料表
+
+在 TrailBase 管理介面或使用 SQL 建立資料表：
+
+```sql
+CREATE TABLE todos (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  text TEXT NOT NULL,
+  completed BOOLEAN DEFAULT FALSE,
+  created_at TIMESTAMP DEFAULT NOW(),
+  user_id UUID NOT NULL
+);
+```
+
+### 3. 設定即時同步
+
+在 TrailBase 中啟用即時同步：
+
+```sql
+-- 啟用資料表的即時同步
+SELECT trailbase.enable_realtime('todos');
+```
+
+### 4. 建立 TrailBase Collection
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+import { trailbaseCollectionOptions } from '@tanstack/trailbase-db-collection'
+import { TrailbaseClient } from '@trailbase/sdk'
+
+const trailbase = new TrailbaseClient({
+  baseUrl: 'http://localhost:4001',
+  auth: {
+    // 使用您的認證設定
+    apiKey: 'your-api-key'
+    // 或使用 OAuth
+  }
+})
+
+const todosCollection = createCollection(
+  trailbaseCollectionOptions({
+    trailbase,
+    table: 'todos',
+    primaryKey: 'id',
+  })
+)
+```
+
+## 使用範例
+
+### 基本查詢
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoList() {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: {
+        completed: false
+      }
+    })
+  )
+
+  return (
+    <ul>
+      {todos.map(todo => (
+        <li key={todo.id}>
+          <input
+            type="checkbox"
+            checked={todo.completed}
+            onChange={() => toggleTodo(todo.id)}
+          />
+          {todo.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 新增資料
+
+```tsx
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const handleSubmit = async () => {
+    await todosCollection.mutate.insert({
+      text,
+      completed: false,
+      user_id: currentUserId
+    })
+    setText('')
+  }
+
+  return (
+    <div>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="新增待辦事項"
+      />
+      <button onClick={handleSubmit}>新增</button>
+    </div>
+  )
+}
+```
+
+### 更新資料
+
+```tsx
+async function toggleTodo(id: string) {
+  const todo = await todosCollection.findOne({ where: { id } })
+
+  await todosCollection.mutate.update({
+    ...todo,
+    completed: !todo.completed
+  })
+}
+```
+
+### 刪除資料
+
+```tsx
+async function deleteTodo(id: string) {
+  await todosCollection.mutate.delete(id)
+}
+```
+
+## 認證與授權
+
+### API Key 認證
+
+```tsx
+const trailbase = new TrailbaseClient({
+  baseUrl: 'http://localhost:4001',
+  auth: {
+    apiKey: 'your-api-key'
+  }
+})
+```
+
+### OAuth 認證
+
+```tsx
+const trailbase = new TrailbaseClient({
+  baseUrl: 'http://localhost:4001',
+  auth: {
+    oauth: {
+      provider: 'google',
+      clientId: 'your-client-id'
+    }
+  }
+})
+```
+
+### 使用者管理
+
+```tsx
+// 建立使用者
+await trailbase.auth.createUser({
+  email: 'user@example.com',
+  password: 'secure-password'
+})
+
+// 登入
+await trailbase.auth.signIn({
+  email: 'user@example.com',
+  password: 'secure-password'
+})
+
+// 登出
+await trailbase.auth.signOut()
+```
+
+## 即時同步
+
+### 訂閱資料變更
+
+TrailBase 自動處理即時同步，您不需要額外設定：
+
+```tsx
+// 當資料在伺服器變更時，客戶端會自動更新
+const todos = useLiveQuery(
+  todosCollection.query({
+    where: {
+      completed: false
+    }
+  })
+)
+
+// 任何來自其他客戶端的變更都會即時反映
+```
+
+### 手動訂閱
+
+如果需要更細緻的控制：
+
+```tsx
+useEffect(() => {
+  const unsubscribe = todosCollection.subscribe({
+    onUpdate: (item) => {
+      console.log('項目已更新：', item)
+    },
+    onInsert: (item) => {
+      console.log('新項目：', item)
+    },
+    onDelete: (id) => {
+      console.log('項目已刪除：', id)
+    }
+  })
+
+  return unsubscribe
+}, [])
+```
+
+## 進階功能
+
+### 權限控制
+
+在 TrailBase 中設定資料表權限：
+
+```sql
+-- 只允許使用者存取自己的資料
+CREATE POLICY user_todos ON todos
+  FOR ALL
+  TO authenticated
+  USING (user_id = current_user_id());
+```
+
+### 資料驗證
+
+```tsx
+import { z } from 'zod'
+
+const todoSchema = z.object({
+  text: z.string().min(1).max(500),
+  completed: z.boolean().default(false),
+  user_id: z.string().uuid()
+})
+
+const validatedCollection = createCollection(
+  trailbaseCollectionOptions({
+    trailbase,
+    table: 'todos',
+    primaryKey: 'id',
+    schema: todoSchema
+  })
+)
+```
+
+### 自訂查詢
+
+```tsx
+// 使用 TrailBase 的查詢建構器
+const results = await todosCollection.query({
+  where: {
+    completed: false,
+    user_id: currentUserId
+  },
+  orderBy: {
+    created_at: 'desc'
+  },
+  limit: 10
+})
+```
+
+## 部署
+
+### Docker 部署
+
+```yaml
+# docker-compose.yml
+version: '3.8'
+services:
+  trailbase:
+    image: trailbase/trailbase:latest
+    ports:
+      - "4001:4001"
+    environment:
+      - DATABASE_URL=postgresql://user:pass@db:5432/myapp
+    depends_on:
+      - db
+
+  db:
+    image: postgres:15
+    environment:
+      - POSTGRES_USER=user
+      - POSTGRES_PASSWORD=pass
+      - POSTGRES_DB=myapp
+```
+
+### 生產環境設定
+
+```tsx
+const trailbase = new TrailbaseClient({
+  baseUrl: process.env.TRAILBASE_URL,
+  auth: {
+    apiKey: process.env.TRAILBASE_API_KEY
+  },
+  options: {
+    // 啟用 TLS
+    tls: true,
+    // 設定逾時
+    timeout: 30000,
+    // 重試設定
+    retry: {
+      maxRetries: 3,
+      retryDelay: 1000
+    }
+  }
+})
+```
+
+## 與其他方案比較
+
+| 特性 | TrailBase | Supabase | Firebase |
+|------|----------|----------|----------|
+| 自託管 | ✅ | ✅ | ❌ |
+| 開放原始碼 | ✅ | ✅ | ❌ |
+| 資料庫 | PostgreSQL | PostgreSQL | NoSQL |
+| 即時同步 | ✅ | ✅ | ✅ |
+| 認證 | ✅ | ✅ | ✅ |
+| 語言 | Rust | Go/TS | TypeScript |
+| 效能 | 極高 | 高 | 中等 |
+
+## 限制與注意事項
+
+1. **伺服器維護**：需要自行維護和更新伺服器
+2. **技術門檻**：需要一定的 DevOps 知識
+3. **擴展性**：需要自行處理水平擴展
+4. **備份**：需要自行設定備份策略
+
+## 最佳實踐
+
+### 1. 環境變數管理
+
+```tsx
+// .env.local
+TRAILBASE_URL=http://localhost:4001
+TRAILBASE_API_KEY=your-api-key
+
+// config.ts
+export const trailbase = new TrailbaseClient({
+  baseUrl: import.meta.env.TRAILBASE_URL,
+  auth: {
+    apiKey: import.meta.env.TRAILBASE_API_KEY
+  }
+})
+```
+
+### 2. 錯誤處理
+
+```tsx
+async function safeInsert(todo: Todo) {
+  try {
+    await todosCollection.mutate.insert(todo)
+  } catch (error) {
+    if (error.code === '23505') {
+      console.error('重複的 ID')
+    } else if (error.code === '23503') {
+      console.error('外鍵約束錯誤')
+    } else {
+      console.error('未知錯誤：', error)
+    }
+  }
+}
+```
+
+### 3. 效能優化
+
+```tsx
+// 使用批次操作
+await Promise.all([
+  todosCollection.mutate.insert(todo1),
+  todosCollection.mutate.insert(todo2),
+  todosCollection.mutate.insert(todo3)
+])
+
+// 使用選擇性欄位
+const todos = useLiveQuery(
+  todosCollection.query({
+    select: ['id', 'text', 'completed'],
+    where: {
+      completed: false
+    }
+  })
+)
+```
+
+## 相關資源
+
+- [TrailBase 官方文件](https://trailbase.io/docs)
+- [TrailBase GitHub](https://github.com/trailbaseio/trailbase)
+- [Schema 驗證](/docs/guides/schemas)
+- [Mutations](/docs/guides/mutations)

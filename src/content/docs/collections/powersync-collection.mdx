@@ -7,4 +7,330 @@ sidebar:
 
 # PowerSync Collection
 
-使用 PowerSync 的 SQLite 數據庫進行離線優先持久化。
+PowerSync Collection 使用 PowerSync 的 SQLite 資料庫進行離線優先持久化。
+
+## 概述
+
+PowerSync 是一個離線優先的資料同步平台，讓您的應用程式能在離線狀態下正常運作，並在重新連線時自動同步資料。它建立在 SQLite 之上，提供強大的本地查詢能力。
+
+## 主要特性
+
+- **離線優先**：應用程式可完全離線運作
+- **即時同步**：資料變更會自動同步到伺服器
+- **衝突解決**：內建智能衝突解決機制
+- **SQLite 基礎**：利用 SQLite 的強大查詢能力
+- **跨平台**：支援 Web、iOS、Android
+- **類型安全**：完整的 TypeScript 支援
+
+## 安裝
+
+```bash
+npm install @tanstack/powersync-db-collection @powersync/react
+```
+
+## 設定
+
+### 1. 建立 PowerSync 資料庫
+
+首先，設定 PowerSync 資料庫連線：
+
+```tsx
+import { PowerSyncDatabase } from '@powersync/react'
+
+const powerSync = new PowerSyncDatabase({
+  database: {
+    dbFilename: 'my-app.db'
+  },
+  flags: {
+    // 啟用開發模式以獲得更多除錯資訊
+    enableMultiTabs: false,
+  }
+})
+
+// 等待資料庫初始化
+await powerSync.init()
+```
+
+### 2. 建立資料表結構
+
+定義您的資料表結構：
+
+```tsx
+await powerSync.execute(`
+  CREATE TABLE IF NOT EXISTS todos (
+    id TEXT PRIMARY KEY,
+    text TEXT NOT NULL,
+    completed INTEGER DEFAULT 0,
+    created_at TEXT NOT NULL,
+    user_id TEXT NOT NULL
+  )
+`)
+```
+
+### 3. 建立 PowerSync Collection
+
+使用 TanStack DB 建立 PowerSync Collection：
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+import { powerSyncCollectionOptions } from '@tanstack/powersync-db-collection'
+
+const todosCollection = createCollection(
+  powerSyncCollectionOptions({
+    powerSync,
+    table: 'todos',
+    primaryKey: 'id',
+  })
+)
+```
+
+## 使用範例
+
+### 基本查詢
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoList() {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: {
+        completed: 0
+      }
+    })
+  )
+
+  return (
+    <ul>
+      {todos.map(todo => (
+        <li key={todo.id}>
+          <input
+            type="checkbox"
+            checked={todo.completed === 1}
+            onChange={() => toggleTodo(todo.id)}
+          />
+          {todo.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 新增資料
+
+```tsx
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const handleSubmit = async () => {
+    await todosCollection.mutate.insert({
+      id: crypto.randomUUID(),
+      text,
+      completed: 0,
+      created_at: new Date().toISOString(),
+      user_id: currentUserId
+    })
+    setText('')
+  }
+
+  return (
+    <div>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="新增待辦事項"
+      />
+      <button onClick={handleSubmit}>新增</button>
+    </div>
+  )
+}
+```
+
+### 更新資料
+
+```tsx
+function toggleTodo(id: string) {
+  // 先取得目前的 todo
+  const todo = todosCollection.findOne({ where: { id } })
+
+  todosCollection.mutate.update({
+    ...todo,
+    completed: todo.completed === 1 ? 0 : 1
+  })
+}
+```
+
+### 刪除資料
+
+```tsx
+function deleteTodo(id: string) {
+  todosCollection.mutate.delete(id)
+}
+```
+
+## 資料同步
+
+### 設定同步連線
+
+```tsx
+import { PowerSyncDatabase } from '@powersync/react'
+import { SupabaseConnector } from '@powersync/react'
+
+// 建立 Supabase 連接器
+const connector = new SupabaseConnector({
+  supabaseUrl: 'your-supabase-url',
+  supabaseKey: 'your-supabase-key',
+  powersyncUrl: 'your-powersync-url',
+  powersyncKey: 'your-powersync-key'
+})
+
+// 連接到 PowerSync
+await powerSync.connect(connector)
+```
+
+### 監聽同步狀態
+
+```tsx
+function SyncStatus() {
+  const [syncStatus, setSyncStatus] = useState('disconnected')
+
+  useEffect(() => {
+    const unsubscribe = powerSync.statusController.subscribe({
+      onNext: (status) => {
+        setSyncStatus(status.connected ? 'synced' : 'disconnected')
+      }
+    })
+
+    return unsubscribe
+  }, [])
+
+  return (
+    <div>
+      狀態：{syncStatus === 'synced' ? '已同步' : '未連線'}
+    </div>
+  )
+}
+```
+
+## 離線優先架構
+
+PowerSync 的離線優先架構讓您的應用程式：
+
+1. **立即回應**：所有操作都在本地 SQLite 執行，無需等待網路
+2. **背景同步**：資料變更會在背景自動同步
+3. **衝突處理**：自動解決多個客戶端的同時變更
+
+```tsx
+// 這些操作即使在離線狀態下也能立即執行
+async function addTodoOffline() {
+  await todosCollection.mutate.insert({
+    id: crypto.randomUUID(),
+    text: '離線建立的待辦事項',
+    completed: 0,
+    created_at: new Date().toISOString(),
+    user_id: currentUserId
+  })
+  // 資料會在連線後自動同步
+}
+```
+
+## 進階查詢
+
+### 使用 SQL 查詢
+
+```tsx
+// 使用原生 SQL 進行複雜查詢
+const results = await powerSync.getAll(`
+  SELECT * FROM todos
+  WHERE completed = 0
+  ORDER BY created_at DESC
+  LIMIT 10
+`)
+```
+
+### 關聯查詢
+
+```tsx
+await powerSync.execute(`
+  CREATE TABLE IF NOT EXISTS tags (
+    id TEXT PRIMARY KEY,
+    name TEXT NOT NULL
+  )
+
+  CREATE TABLE IF NOT EXISTS todo_tags (
+    todo_id TEXT,
+    tag_id TEXT,
+    PRIMARY KEY (todo_id, tag_id),
+    FOREIGN KEY (todo_id) REFERENCES todos(id),
+    FOREIGN KEY (tag_id) REFERENCES tags(id)
+  )
+`)
+
+// 查詢待辦事項及其標籤
+const todosWithTags = await powerSync.getAll(`
+  SELECT
+    t.*,
+    GROUP_CONCAT(tg.name) as tags
+  FROM todos t
+  LEFT JOIN todo_tags tt ON t.id = tt.todo_id
+  LEFT JOIN tags tg ON tt.tag_id = tg.id
+  GROUP BY t.id
+`)
+```
+
+## 限制與注意事項
+
+1. **平台限制**：某些平台可能需要額外設定
+2. **資料量**：大量資料同步可能影響初次載入時間
+3. **儲存空間**：SQLite 資料庫佔用裝置儲存空間
+4. **伺服器需求**：需要設定 PowerSync 伺服器
+
+## 最佳實踐
+
+### 1. 批次操作
+
+```tsx
+// 使用批次操作提高效能
+async function batchInsertTodos(items: Todo[]) {
+  const queries = items.map(item =>
+    powerSync.execute(
+      'INSERT INTO todos (id, text, completed, created_at, user_id) VALUES (?, ?, ?, ?, ?)',
+      [item.id, item.text, item.completed, item.created_at, item.user_id]
+    )
+  )
+
+  await Promise.all(queries)
+}
+```
+
+### 2. 索引優化
+
+```tsx
+// 為常用查詢欄位建立索引
+await powerSync.execute(`
+  CREATE INDEX IF NOT EXISTS idx_todos_user_id ON todos(user_id);
+  CREATE INDEX IF NOT EXISTS idx_todos_completed ON todos(completed);
+  CREATE INDEX IF NOT EXISTS idx_todos_created_at ON todos(created_at);
+`)
+```
+
+### 3. 交易處理
+
+```tsx
+async function transferTodos(fromUserId: string, toUserId: string) {
+  await powerSync.writeTransaction(async (tx) => {
+    await tx.execute(
+      'UPDATE todos SET user_id = ? WHERE user_id = ?',
+      [toUserId, fromUserId]
+    )
+  })
+}
+```
+
+## 相關資源
+
+- [PowerSync 官方文件](https://www.powersync.com/)
+- [Supabase 整合](https://docs.powersync.com/integration-guides/supabase)
+- [Schema 驗證](/docs/guides/schemas)
+- [Mutations](/docs/guides/mutations)

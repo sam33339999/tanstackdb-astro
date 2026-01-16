@@ -7,4 +7,377 @@ sidebar:
 
 # RxDB Collection
 
-與 RxDB 整合以實現離線優先的本地持久化和強大的複製同步功能。
+RxDB Collection 與 RxDB 整合，實現離線優先的本地持久化和強大的複製同步功能。
+
+## 概述
+
+RxDB 是一個基於 IndexedDB 的即時資料庫，專為離線優先的應用程式設計。它提供強大的資料同步功能，讓您的應用程式能在離線狀態下正常運作。
+
+## 主要特性
+
+- **離線優先**：應用程式可完全離線運作
+- **即時同步**：內建 WebSocket 複製協定
+- **衝突解決**：內建智能衝突解決機制
+- **IndexedDB 基礎**：利用瀏覽器的 IndexedDB
+- **跨分頁同步**：多個分頁間自動同步
+- **類型安全**：完整的 TypeScript 支援
+
+## 安裝
+
+```bash
+npm install @tanstack/rxdb-db-collection rxdb
+```
+
+## 設定
+
+### 1. 建立 RxDB 資料庫
+
+```tsx
+import { createRxDatabase } from 'rxdb'
+
+const db = await createRxDatabase({
+  name: 'my-app-db',
+  storage: getRxStorageDexie()
+})
+```
+
+### 2. 建立 Schema
+
+定義您的資料結構：
+
+```tsx
+import { addRxPlugin } from 'rxdb'
+import { getRxStorageDexie } from 'rxdb/plugins/storage-dexie'
+
+const todoSchema = {
+  title: 'todo schema',
+  version: 0,
+  type: 'object',
+  properties: {
+    id: {
+      type: 'string',
+      primary: true
+    },
+    text: {
+      type: 'string'
+    },
+    completed: {
+      type: 'boolean',
+      default: false
+    },
+    created_at: {
+      type: 'string',
+      format: 'date-time'
+    },
+    user_id: {
+      type: 'string'
+    }
+  },
+  required: ['text', 'user_id']
+}
+```
+
+### 3. 建立 RxDB Collection
+
+```tsx
+const todosCollection = await db.addCollections({
+  todos: {
+    schema: todoSchema
+  }
+})
+```
+
+### 4. 建立 TanStack DB Collection
+
+```tsx
+import { createCollection } from '@tanstack/react-db'
+import { rxdbCollectionOptions } from '@tanstack/rxdb-db-collection'
+
+const todoCollection = createCollection(
+  rxdbCollectionOptions({
+    rxdbCollection: todosCollection.todos,
+  })
+)
+```
+
+## 使用範例
+
+### 基本查詢
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoList() {
+  const todos = useLiveQuery(
+    todoCollection.query({
+      where: {
+        completed: false
+      }
+    })
+  )
+
+  return (
+    <ul>
+      {todos.map(todo => (
+        <li key={todo.id}>
+          <input
+            type="checkbox"
+            checked={todo.completed}
+            onChange={() => toggleTodo(todo.id)}
+          />
+          {todo.text}
+        </li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 新增資料
+
+```tsx
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const handleSubmit = async () => {
+    await todoCollection.mutate.insert({
+      id: crypto.randomUUID(),
+      text,
+      completed: false,
+      created_at: new Date().toISOString(),
+      user_id: currentUserId
+    })
+    setText('')
+  }
+
+  return (
+    <div>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        placeholder="新增待辦事項"
+      />
+      <button onClick={handleSubmit}>新增</button>
+    </div>
+  )
+}
+```
+
+### 更新資料
+
+```tsx
+async function toggleTodo(id: string) {
+  const todo = await todoCollection.findOne({ where: { id } })
+
+  await todoCollection.mutate.update({
+    ...todo,
+    completed: !todo.completed
+  })
+}
+```
+
+### 刪除資料
+
+```tsx
+async function deleteTodo(id: string) {
+  await todoCollection.mutate.delete(id)
+}
+```
+
+## 資料同步
+
+### WebSocket 複製
+
+RxDB 使用 WebSocket 進行即時資料同步：
+
+```tsx
+import { replicateRxCollection } from 'rxdb/plugins/replication'
+
+const replicationState = await replicateRxCollection({
+  collection: todosCollection.todos,
+  replicationIdentifier: 'http://localhost:10102/todos',
+  push: {
+    async handler(change) {
+      // 將變更推送到伺服器
+      const response = await fetch('http://localhost:10102/todos/push', {
+        method: 'POST',
+        body: JSON.stringify(change)
+      })
+      return response.json()
+    }
+  },
+  pull: {
+    async handler(query) {
+      // 從伺服器拉取變更
+      const response = await fetch(`http://localhost:10102/todos/pull?checkpoint=${query.checkpoint}`)
+      return response.json()
+    }
+  }
+})
+```
+
+### 監聽同步狀態
+
+```tsx
+function SyncStatus() {
+  const [status, setStatus] = useState('connecting')
+
+  useEffect(() => {
+    replicationState.synced$.subscribe((synced) => {
+      setStatus(synced ? 'synced' : 'syncing')
+    })
+
+    replicationState.error$.subscribe((error) => {
+      console.error('同步錯誤：', error)
+      setStatus('error')
+    })
+  }, [])
+
+  return (
+    <div>
+      狀態：{
+        status === 'synced' ? '已同步' :
+        status === 'syncing' ? '同步中' :
+        status === 'error' ? '同步錯誤' :
+        '連線中'
+      }
+    </div>
+  )
+}
+```
+
+## 離線優先架構
+
+RxDB 的離線優先架構讓您的應用程式：
+
+1. **本地優先**：所有操作都在本地 IndexedDB 執行
+2. **背景同步**：網路可用時自動同步資料
+3. **衝突處理**：自動解決多個客戶端的同時變更
+
+```tsx
+// 這些操作即使在離線狀態下也能立即執行
+async function addTodoOffline() {
+  await todoCollection.mutate.insert({
+    id: crypto.randomUUID(),
+    text: '離線建立的待辦事項',
+    completed: false,
+    created_at: new Date().toISOString(),
+    user_id: currentUserId
+  })
+  // 資料會在連線後自動同步
+}
+```
+
+## 進階功能
+
+### 複雜查詢
+
+```tsx
+// 使用 RxDB 的查詢功能
+const results = await todosCollection.todos
+  .find()
+  .where('completed')
+  .equals(false)
+  .sort('created_at')
+  .exec()
+```
+
+### 反應式查詢
+
+```tsx
+// RxDB 的反應式查詢會在資料變更時自動更新
+const subscription = todosCollection.todos
+  .find()
+  .where('user_id')
+  .equals(currentUserId)
+  .$
+  .subscribe(todos => {
+    console.log('待辦事項已更新：', todos)
+  })
+
+// 記得在適當時機取消訂閱
+subscription.unsubscribe()
+```
+
+### 加密
+
+```tsx
+import { addRxPlugin } from 'rxdb'
+import { RxDBEncryptionPlugin } from 'rxdb/plugins/encryption'
+
+addRxPlugin(RxDBEncryptionPlugin)
+
+const encryptedDb = await createRxDatabase({
+  name: 'encrypted-db',
+  storage: getRxStorageDexie(),
+  password: 'my-encryption-password'
+})
+```
+
+## 與其他 Collection 比較
+
+| 特性 | RxDB | PowerSync | Electric |
+|------|------|-----------|----------|
+| 離線優先 | ✅ | ✅ | ✅ |
+| 本地儲存 | IndexedDB | SQLite | SQLite |
+| 複製協定 | WebSocket | 自訂 | Postgres |
+| 跨平台 | Web | Web, Mobile | Web, Mobile |
+| 複雜度 | 中等 | 較高 | 較高 |
+
+## 限制與注意事項
+
+1. **IndexedDB 限制**：瀏覽器的 IndexedDB 有容量限制
+2. **初次載入**：首次同步可能需要較長時間
+3. **複雜度**：設定相對複雜
+4. **伺服器需求**：需要設定同步伺服器
+
+## 最佳實踐
+
+### 1. 批次操作
+
+```tsx
+// 使用 bulk 操作提高效能
+await todoCollection.mutate.insert([
+  { id: '1', text: '待辦 1', completed: false },
+  { id: '2', text: '待辦 2', completed: false },
+  { id: '3', text: '待辦 3', completed: false }
+])
+```
+
+### 2. 索引優化
+
+```tsx
+// 在 schema 中定義索引
+const indexedSchema = {
+  title: 'todo schema',
+  version: 0,
+  type: 'object',
+  properties: {
+    id: { type: 'string', primary: true },
+    text: { type: 'string' },
+    completed: { type: 'boolean' },
+    user_id: { type: 'string', index: true } // 添加索引
+  }
+}
+```
+
+### 3. 錯誤處理
+
+```tsx
+try {
+  await todoCollection.mutate.insert(newTodo)
+} catch (error) {
+  if (error.status === 409) {
+    console.error('衝突：ID 已存在')
+  } else {
+    console.error('插入失敗：', error)
+  }
+}
+```
+
+## 相關資源
+
+- [RxDB 官方文件](https://rxdb.info/)
+- [RxDB 複製協定](https://rxdb.info/replication.html)
+- [Schema 驗證](/docs/guides/schemas)
+- [Mutations](/docs/guides/mutations)

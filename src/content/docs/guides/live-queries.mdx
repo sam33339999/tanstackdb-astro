@@ -1,13 +1,13 @@
 ---
 title: Live Queries
-description: 使用 TanStack DB 的強大查詢系統進行數據過濾、轉換和聚合
+description: 使用 TanStack DB 的強大查詢系統進行資料過濾、轉換和聚合
 sidebar:
   order: 1
 ---
 
 # Live Queries
 
-TanStack DB 提供強大、類型安全的查詢系統，允許您使用類似 SQL 的流暢 API 從 Collections 中獲取、過濾、轉換和聚合數據。所有查詢默認都是**即時的**，意味著它們會在底層數據變化時自動更新。
+TanStack DB 提供強大、類型安全的查詢系統，允許您使用類似 SQL 的流暢 API 從 Collections 中取得、過濾、轉換和聚合資料。所有查詢預設都是**即時的**，意味著它們會在底層資料變化時自動更新。
 
 ## 基本用法
 
@@ -44,7 +44,7 @@ q.from({ user: usersCollection })
 
 ### where
 
-過濾數據：
+過濾資料：
 
 ```tsx
 import { eq, gt, and, or } from '@tanstack/db'
@@ -57,7 +57,7 @@ q.where(({ user }) => eq(user.active, true))
  .where(({ user }) => gt(user.age, 18))
 
 // 複雜條件
-q.where(({ user }) => 
+q.where(({ user }) =>
   and(
     eq(user.active, true),
     or(
@@ -70,7 +70,7 @@ q.where(({ user }) =>
 
 ### select
 
-選擇和轉換字段：
+選擇和轉換欄位：
 
 ```tsx
 q.select(({ user }) => ({
@@ -110,7 +110,7 @@ q.orderBy(({ user }) => user.createdAt, 'desc')
 q.limit(20).offset(40) // 第 3 頁，每頁 20 項
 ```
 
-## 聚合函數
+## 聚合函式
 
 ```tsx
 import { count, sum, avg, min, max } from '@tanstack/db'
@@ -129,12 +129,12 @@ q.groupBy(({ user }) => user.departmentId)
 ```tsx
 function UserList({ userId }: { userId?: string }) {
   const { data, isEnabled } = useLiveQuery((q) => {
-    if (!userId) return undefined // 禁用查詢
+    if (!userId) return undefined // 停用查詢
     return q.from({ users: usersCollection })
       .where(({ users }) => eq(users.id, userId))
   }, [userId])
 
-  if (!isEnabled) return <div>請選擇用戶</div>
+  if (!isEnabled) return <div>請選擇使用者</div>
   return <div>{data?.name}</div>
 }
 ```

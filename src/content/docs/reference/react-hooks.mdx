@@ -7,4 +7,472 @@ sidebar:
 
 # react hooks
 
-`react hooks` API 參考文檔準備中...
+TanStack DB 提供了一套 React Hooks，讓您在 React 元件中輕鬆使用 Collection 和即時查詢。
+
+## useLiveQuery
+
+`useLiveQuery` 是最常用的 Hook，用於訂閱即時查詢結果。
+
+### 函式簽章
+
+```tsx
+function useLiveQuery<T>(
+  query: Query<T>,
+  enabled?: boolean
+): T | undefined
+```
+
+### 參數
+
+| 參數 | 類型 | 說明 |
+|------|------|------|
+| `query` | `Query<T>` | 要執行的查詢 |
+| `enabled` | `boolean` | 是否啟用查詢（可選） |
+
+### 回傳值
+
+| 值 | 類型 | 說明 |
+|----|------|------|
+| `data` | `T \| undefined` | 查詢結果 |
+
+### 使用範例
+
+```tsx
+import { useLiveQuery } from '@tanstack/react-db'
+
+function TodoList() {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { completed: false }
+    })
+  )
+
+  if (!todos) return <div>載入中...</div>
+
+  return (
+    <ul>
+      {todos.map(todo => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 條件式查詢
+
+```tsx
+function UserTodos({ userId }: { userId?: string }) {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { userId }
+    }),
+    // 只有當 userId 存在時才執行查詢
+    !!userId
+  )
+
+  if (!userId) return <div>請選擇使用者</div>
+
+  return <TodoList todos={todos} />
+}
+```
+
+## useLiveQueryState
+
+`useLiveQueryState` 提供查詢的完整狀態，包括載入狀態、錯誤等。
+
+### 函式簽章
+
+```tsx
+function useLiveQueryState<T>(
+  query: Query<T>,
+  enabled?: boolean
+): LiveQueryState<T>
+```
+
+### 回傳值
+
+| 屬性 | 類型 | 說明 |
+|------|------|------|
+| `data` | `T \| undefined` | 查詢結果 |
+| `isLoading` | `boolean` | 是否正在載入 |
+| `isError` | `boolean` | 是否有錯誤 |
+| `error` | `Error \| null` | 錯誤物件 |
+| `isFetching` | `boolean` | 是否正在重新整理 |
+
+### 使用範例
+
+```tsx
+import { useLiveQueryState } from '@tanstack/react-db'
+
+function TodoList() {
+  const { data, isLoading, isError, error } = useLiveQueryState(
+    todosCollection.query()
+  )
+
+  if (isLoading) return <div>載入中...</div>
+  if (isError) return <div>錯誤：{error?.message}</div>
+
+  return (
+    <ul>
+      {data?.map(todo => (
+        <li key={todo.id}>{todo.text}</li>
+      ))}
+    </ul>
+  )
+}
+```
+
+### 顯示重新整理狀態
+
+```tsx
+function TodoList() {
+  const { data, isFetching } = useLiveQueryState(
+    todosCollection.query()
+  )
+
+  return (
+    <div>
+      {isFetching && <div className="spinner">重新整理中...</div>}
+      <ul>
+        {data?.map(todo => (
+          <li key={todo.id}>{todo.text}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+```
+
+## useCollection
+
+`useCollection` 用於在元件中建立和管理 Collection。
+
+### 函式簽章
+
+```tsx
+function useCollection<T>(
+  options: CollectionOptions<T>
+): Collection<T>
+```
+
+### 使用範例
+
+```tsx
+import { useCollection } from '@tanstack/react-db'
+
+function TodoApp() {
+  const todos = useCollection({
+    primaryKey: 'id',
+    initialData: [
+      { id: '1', text: '第一個待辦事項', completed: false }
+    ]
+  })
+
+  const addTodo = () => {
+    todos.mutate.insert({
+      id: crypto.randomUUID(),
+      text: '新待辦事項',
+      completed: false
+    })
+  }
+
+  return (
+    <div>
+      <button onClick={addTodo}>新增</button>
+      <TodoList collection={todos} />
+    </div>
+  )
+}
+```
+
+## useLiveQueryCollection
+
+`useLiveQueryCollection` 用於在元件中建立即時查詢 Collection。
+
+### 函式簽章
+
+```tsx
+function useLiveQueryCollection<T>(
+  options: LiveQueryCollectionOptions<T>
+): LiveQueryCollection<T>
+```
+
+### 使用範例
+
+```tsx
+import { useLiveQueryCollection } from '@tanstack/react-db'
+
+function TodoApp() {
+  const todos = useLiveQueryCollection({
+    primaryKey: 'id',
+    query: async () => {
+      const response = await fetch('/api/todos')
+      return response.json()
+    }
+  })
+
+  const todoData = useLiveQuery(todos.query())
+
+  return (
+    <div>
+      <ul>
+        {todoData?.map(todo => (
+          <li key={todo.id}>{todo.text}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+```
+
+## useMutation
+
+`useMutation` 用於執行變更操作。
+
+### 函式簽章
+
+```tsx
+function useMutation<TInput, TOutput>(
+  mutationFn: (input: TInput) => Promise<TOutput>,
+  options?: MutationOptions<TInput, TOutput>
+): MutationResult<TInput, TOutput>
+```
+
+### 回傳值
+
+| 屬性 | 類型 | 說明 |
+|------|------|------|
+| `mutate` | `(input) => void` | 執行變更 |
+| `mutateAsync` | `(input) => Promise` | 執行並回傳 Promise |
+| `isPending` | `boolean` | 是否正在執行 |
+| `isError` | `boolean` | 是否有錯誤 |
+| `error` | `Error \| null` | 錯誤物件 |
+| `data` | `TOutput \| undefined` | 回傳資料 |
+
+### 使用範例
+
+```tsx
+import { useMutation } from '@tanstack/react-db'
+
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const addTodo = useMutation(
+    async (todo: { text: string }) => {
+      const response = await fetch('/api/todos', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(todo)
+      })
+      return response.json()
+    },
+    {
+      onSuccess: (data) => {
+        toast.success('待辦事項已新增！')
+        setText('')
+      },
+      onError: (error) => {
+        toast.error(`錯誤：${error.message}`)
+      }
+    }
+  )
+
+  return (
+    <div>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        disabled={addTodo.isPending}
+      />
+      <button
+        onClick={() => addTodo.mutate({ text })}
+        disabled={addTodo.isPending}
+      >
+        {addTodo.isPending ? '新增中...' : '新增'}
+      </button>
+    </div>
+  )
+}
+```
+
+## useOptimisticMutation
+
+`useOptimisticMutation` 用於執行樂觀更新的變更操作。
+
+### 函式簽章
+
+```tsx
+function useOptimisticMutation<TInput, TOutput>(
+  config: OptimisticMutationConfig<TInput, TOutput>
+): OptimisticMutationResult<TInput, TOutput>
+```
+
+### 使用範例
+
+```tsx
+import { useOptimisticMutation } from '@tanstack/react-db'
+
+function AddTodo() {
+  const [text, setText] = useState('')
+
+  const addTodo = useOptimisticMutation({
+    mutationFn: async (todo: { text: string }) => {
+      const response = await fetch('/api/todos', {
+        method: 'POST',
+        body: JSON.stringify(todo)
+      })
+      return response.json()
+    },
+    optimisticUpdate: (todo) => ({
+      collection: todosCollection,
+      operation: 'insert',
+      item: {
+        id: crypto.randomUUID(),
+        ...todo
+      }
+    }),
+    onSuccess: () => {
+      setText('')
+      toast.success('已新增！')
+    },
+    onError: (error) => {
+      toast.error(`錯誤：${error.message}`)
+    }
+  })
+
+  return (
+    <div>
+      <input
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <button onClick={() => addTodo.mutate({ text })}>
+        新增
+      </button>
+    </div>
+  )
+}
+```
+
+## useTransaction
+
+`useTransaction` 用於執行交易操作。
+
+### 函式簽章
+
+```tsx
+function useTransaction<T>(
+  transactionFn: (tx: Transaction) => Promise<T>,
+  options?: TransactionOptions
+): TransactionResult<T>
+```
+
+### 使用範例
+
+```tsx
+import { useTransaction } from '@tanstack/react-db'
+
+function CreateUserForm() {
+  const createUser = useTransaction(
+    async (tx) => {
+      // 在交易中執行多個操作
+      const user = await tx.insert(usersCollection, {
+        id: crypto.randomUUID(),
+        name: formData.name,
+        email: formData.email
+      })
+
+      const profile = await tx.insert(profilesCollection, {
+        id: crypto.randomUUID(),
+        userId: user.id,
+        bio: formData.bio
+      })
+
+      return { user, profile }
+    },
+    {
+      onSuccess: (result) => {
+        toast.success('使用者已建立！')
+      },
+      onError: (error) => {
+        toast.error(`錯誤：${error.message}`)
+      }
+    }
+  )
+
+  return (
+    <form onSubmit={() => createUser.execute()}>
+      {/* 表單欄位 */}
+    </form>
+  )
+}
+```
+
+## Hooks 最佳實踐
+
+### 1. 在元件層級使用 Hooks
+
+```tsx
+// ✅ 好：在元件中使用 Hook
+function TodoList() {
+  const todos = useLiveQuery(todosCollection.query())
+  return <ul>{todos?.map(/* ... */)}</ul>
+}
+
+// ❌ 不好：在條件或迴圈中使用 Hook
+function TodoList() {
+  if (someCondition) {
+    const todos = useLiveQuery(todosCollection.query()) // 錯誤！
+  }
+}
+```
+
+### 2. 正確處理載入狀態
+
+```tsx
+function TodoList() {
+  const { data, isLoading, error } = useLiveQueryState(
+    todosCollection.query()
+  )
+
+  if (isLoading) {
+    return <LoadingSpinner />
+  }
+
+  if (error) {
+    return <ErrorMessage error={error} />
+  }
+
+  return <TodoItems todos={data} />
+}
+```
+
+### 3. 避免不必要的重新渲染
+
+```tsx
+// ✅ 好：使用穩定的查詢
+function UserTodos({ userId }: { userId: string }) {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { userId }
+    })
+  )
+}
+
+// ❌ 不好：每次渲染建立新的查詢
+function UserTodos({ userId }: { userId: string }) {
+  const todos = useLiveQuery(
+    todosCollection.query({
+      where: { userId, timestamp: Date.now() } // 不穩定！
+    })
+  )
+}
+```
+
+## 相關資源
+
+- [Live Queries](/docs/guides/live-queries)
+- [Mutations](/docs/guides/mutations)
+- [createCollection](/docs/reference/create-collection)
+- [createLiveQueryCollection](/docs/reference/create-live-query-collection)
